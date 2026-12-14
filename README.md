@@ -8,18 +8,18 @@ PowerPC program, recompiled to native code, with render scales up to 6x, widescr
 to 120 pictures a second and the 3D on the GPU.</b></p>
 
 <p align="center">
-  <a href="https://github.com/penpenlovesrei-dotcom/vf3-recomp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/penpenlovesrei-dotcom/vf3-recomp?label=release"></a>
+  <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/penpenlovesrei-dotcom/fv2-recomp?label=release"></a>
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows-informational">
 </p>
 
 <p align="center">
-  <a href="https://github.com/penpenlovesrei-dotcom/vf3-recomp/releases/latest">Download</a> ·
+  <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/releases/latest">Download</a> ·
   <a href="#status">Status</a> ·
   <a href="#controls">Controls</a> ·
   <a href="#what-this-fork-adds">What this fork adds</a> ·
   <a href="#documents">Documents</a> ·
-  <a href="https://github.com/penpenlovesrei-dotcom/vf3-recomp/issues">Report a bug</a>
+  <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/issues">Report a bug</a>
 </p>
 
 <!-- A picture of this game, in widescreen, belongs here. Commit one (e.g. docs/img/fv2.jpg) and uncomment:
@@ -67,7 +67,7 @@ measured to settle each, is in [docs/step2-fvipers2.md](docs/step2-fvipers2.md).
 it is never put in FREE PLAY and only the cabinet's hardwired `5` and `6`, the test menu on `F2` or the Arcade play
 style let you in); and the boot takes about 16 seconds of game time while the game's own stub unpacks the gzip, run
 unseen. Please report anything that looks or plays differently from the arcade in
-[Issues](https://github.com/penpenlovesrei-dotcom/vf3-recomp/issues), with the `log.txt` from the game's data folder.
+[Issues](https://github.com/penpenlovesrei-dotcom/fv2-recomp/issues), with the `log.txt` from the game's data folder.
 
 ## Play
 
