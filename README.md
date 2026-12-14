@@ -15,6 +15,7 @@ to 120 pictures a second and the 3D on the GPU.</b></p>
 
 <p align="center">
   <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/releases/latest">Download</a> ·
+  <a href="https://youtu.be/AcMwLNCbQ5U">Video</a> ·
   <a href="#status">Status</a> ·
   <a href="#controls">Controls</a> ·
   <a href="#what-this-fork-adds">What this fork adds</a> ·
@@ -22,8 +23,14 @@ to 120 pictures a second and the 3D on the GPU.</b></p>
   <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/issues">Report a bug</a>
 </p>
 
-<!-- A picture of this game, in widescreen, belongs here. Commit one (e.g. docs/img/fv2.jpg) and uncomment:
-<p align="center"><img src="docs/img/fv2.jpg" alt="Fighting Vipers 2 Recomp in widescreen" width="800"></p> -->
+<p align="center">
+  <a href="docs/img/fv2-widescreen.jpg"><img src="docs/img/fv2-widescreen.jpg" alt="Fighting Vipers 2 Recomp: Bahn against Charlie on Stage 1, in widescreen at 4x" width="820"></a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/AcMwLNCbQ5U"><img src="https://img.youtube.com/vi/AcMwLNCbQ5U/hqdefault.jpg" alt="Watch it in motion on YouTube" width="560"></a>
+  <br><sub>Fighting Vipers 2 Recomp in motion (click to watch on YouTube)</sub>
+</p>
 
 > [!IMPORTANT]
 > No game files are included: no ROMs and nothing made from them. You need your own dump of the game, as MAME's
