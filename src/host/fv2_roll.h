@@ -1,4 +1,10 @@
-// THE PORT'S OWN STAFF ROLL: the Dreamcast's credits, rising instead of standing still.
+// THE PORT'S OWN STAFF ROLL: the pages of credits of the Dreamcast's ATTRACT DEMO, made to rise.
+//
+// CORRECTED THE 2026-12-22, IN ITS COMMENTS ONLY. This was written believing that the scenes at 0x8C0E326C
+// were the Dreamcast's ending. They are its attract mode's demo film. The real ending (ENDING_DSP,
+// 0x8C021864) has credits of its own, with the Dreamcast team, and it does scroll them: 2 pixels a frame,
+// upward, with eleven illustrations passing beside them, in 70 seconds. docs/fv2-dreamcast-ending.md has
+// both, each under its name. The code below still draws the demo's pages.
 //
 // WHY IT IS THE PORT'S AND NOT THE GAME'S. Frederic finished the arcade ladder the 2026-10-29 and asked for
 // the ending to be remade: "il y a toujours en arriere plan le logo du jeu en couleurs inversees [...] est
@@ -9,7 +15,7 @@
 //
 // WHERE THE PAGES COME FROM, and every number here was read out of the Dreamcast's own code rather than
 // guessed (docs/fv2-dreamcast-ending.md): the facade resource 0x8C0E5BC8, its pattern list 0x8C0E5808, and
-// the eleven rectangles the roll cuts out of three 512 x 512 sheets. Frederic's HD art holds the same three
+// the eleven rectangles the demo cuts out of three 512 x 512 sheets. Frederic's HD art holds the same three
 // sheets at four times the size -- matched by signature, 11.8 against 86 for the next candidate -- so the
 // rectangles were cut at that scale into assets/menu-console/ending-text.
 //
@@ -18,8 +24,9 @@
 // because the sheet's right edge cuts them in half: the second goes 208 to the right of the first and 24
 // lower, which is the first's width and the height of the heading -- again the game's own numbers.
 //
-// THE SPEED IS OURS. The Dreamcast scrolls nothing: its pages are placed and held. VF3_ENDING_SCROLL sets
-// it, in those same 640 x 480 pixels a second, so it can be tried without a build.
+// THE SPEED IS OURS. The demo's pages are placed and held, so they give none. The Dreamcast's real ending
+// does scroll, at 2 pixels a frame: 120 a second at 60 Hz, 100 at 50. VF3_ENDING_SCROLL sets ours, in those
+// same 640 x 480 pixels a second, so it can be tried without a build.
 #pragma once
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -34,10 +41,8 @@ struct fv2_roll
 {
 	// The screen the Dreamcast laid this out on. Everything below is in its pixels.
 	static constexpr float DC_W = 640.0f, DC_H = 480.0f;
-	// BETWEEN TWO PAGES, and it is wide because the illustration goes in it. On the disc the pictures and
-	// the credits never share the screen: scenes 4 and 6 are the roll, the other eleven are a picture each
-	// (docs/fv2-dreamcast-ending.md). So here a page passes, then a picture, then the next page.
-	// BETWEEN TWO PAGES. The text and the picture SHARE the screen -- Frederic sent a capture of the disc's
+	// BETWEEN TWO PAGES. The text and the picture SHARE the screen, as they do in the disc's real ending
+	// (0x8C021A54 draws the one, 0x8C021B4C the other, every frame) -- Frederic sent a capture of the disc's
 	// own ending the 2026-10-30 and there it is: the credits climbing the left of the screen, the fighter
 	// standing the whole height of the right. So the gap is short, and a picture is simply up while its
 	// place in the column crosses.
@@ -70,13 +75,13 @@ struct fv2_roll
 	//
 	// Frederic, the 2026-10-30: "ajoute les illustrations des personnages a l'ending version dreamcast".
 	// They are his own eight, chosen and ordered out of a rip of the disc, in menu-console/ending (the
-	// folder fv2_ending.h already reads). One belongs to each page of credits, which is how the disc pairs
-	// them: a page of names and a picture of the fighters those names drew.
+	// folder fv2_ending.h already reads). One belongs to each page of credits, and that pairing is OURS: the
+	// disc's ending shows eleven pictures on a clock of their own, beginning with the player's character.
 	//
-	// THE SLIDE IS SEGA'S OWN, read out of its script (docs/fv2-dreamcast-ending.md): a picture starts off
-	// the screen and comes in at 40 pixels a frame for fifteen frames -- 600 pixels, a quarter of a second
-	// -- and the side alternates, 620 to 20 for one and -280 to 320 for the next. Its size is the
-	// Dreamcast's too: the drawer lays two tiles of 128 side by side, so 256 by 256.
+	// THE SLIDE'S FIGURES ARE THE DEMO'S (docs/fv2-dreamcast-ending.md): 40 pixels a frame for fifteen
+	// frames, 600 pixels, a quarter of a second. What slides that way there is a fighter's NAME BANNER, two
+	// tiles side by side, not an illustration. The real ending's pictures are 512 by 480; they go from
+	// x = -512 to 128 in twenty frames, hold for four seconds, and go on to 768 in twenty more.
 	//
 	// ONE AT A TIME IN MEMORY. Eight of 2048 square would be a hundred and thirty megabytes of texture for
 	// the one on screen, which is the reason fv2_ending.h gives for holding only one; the same here.
@@ -85,7 +90,7 @@ struct fv2_roll
 	// droite, puis ne disparaissent pas mais sortent de l'ecran par la droite".
 	static constexpr float FACE = DC_H;       // the picture's height on screen: all of it
 	static constexpr float FACE_RIGHT = 6.0f;   // where its right edge rests, from the screen's right
-	static constexpr float SLIDE = 600.0f;    // 40 pixels a frame for fifteen
+	static constexpr float SLIDE = 600.0f;    // 40 pixels a frame for fifteen: the demo's banners
 	// The slide is measured in the column's own travel rather than in seconds, the column no longer having
 	// a speed of its own: 26 pixels of it, which at any of the endings' lengths is about a quarter second.
 	static constexpr float SLIDE_PX = 26.0f;
@@ -200,8 +205,8 @@ struct fv2_roll
 			if (v > 0) speed = v;
 		}
 		const std::string dir = assets + "/menu-console/ending-text/";
-		// The eight pages the Dreamcast's script asks for, in its order: ranks 80, 81, 82, 84 ... 88.
-		// TEN PAGES, NOT EIGHT. The disc's script asks for ranks 80 to 88 and leaves two of the sheet's
+		// The eight pages the demo's script asks for, in its order: ranks 80, 81, 82, 84 ... 88.
+		// TEN PAGES, NOT EIGHT. The demo's script asks for ranks 80 to 88 and leaves two of the sheet's
 		// pages unasked: 79, the heading FightingVipers2 STAFF, and 89, "Presented by Original Game / SEGA
 		// ENTERPRISES, LTD." -- their params, 21 and 30, appear in no scene of that table. A roll that
 		// starts on "Director" with no title is what Frederic saw the 2026-10-30, so the heading opens the
@@ -305,8 +310,7 @@ struct fv2_roll
 		// window's shape, and the column is centred across it.
 		const float k = all.h / DC_H;
 		// THE ILLUSTRATION OF THE PAGE THAT IS UP. The topmost visible page owns the screen's picture, and
-		// it comes in from the side as the disc brings it in: 600 pixels in fifteen frames, from the right
-		// for one page and from the left for the next.
+		// it comes in from the left and leaves by the right, as the disc's real ending does it.
 		int want = -1;
 		double face_u = 0, face_w_s = 0;
 		const float y0 = DC_H - float(progress) * (DC_H + total);
