@@ -2467,4 +2467,131 @@ int Model3::fv2_freeze_timer(bool on)
 	return 1;
 }
 
+// ---- THE DUMMY OF THE TRAINING ----
+//
+// Read out of the arcade program (foo.bin, loaded at 0) and checked against the Dreamcast's TRAINING, which
+// writes the same two things (docs/MANNEQUIN-TRAINING-DREAMCAST.md):
+//
+//   00062420  lis r9,7 / lwz r9,0x510C(r9)     player 2's task, through the table at 0x00075100
+//   00062428  lwz r0,0(r9)
+//   0006242C  andi. r9,r0,2                    A PAD DRIVES HIM
+//   00062430  bne 0x00062458                   ... and the CPU task's whole frame is skipped
+//
+// That is CPU1's frame (its task is [0x00075114]); CPU0's is the same at 0x000623B8 against player 1's.
+// The game clears the bit itself at 0x0000DC38: at the end of a versus, VS FINISH off, the loser is handed
+// to the CPU. The Dreamcast's training clears it at 0x8C046076 when CPU RANK is not its first value.
+//
+// The rank is the CPU task's +0x94, written once at the task's start (0x000622DC) and read live by the AI
+// (0x00062D38, 0x00062DB8, 0x00062E04, 0x000634E4, 0x00063D4C, 0x00063DE4, 0x0006416C). The start also
+// copies a sixteen-byte row of the table at 0x00082F88, rank x 16, into +0x84..+0x9F, and the routine that
+// re-ranks a CPU in mid-match (0x00062650..0x000626B4) copies it again: halfwords 0, 2, 4 to +0x84, +0x86,
+// +0x88, bytes 8..15 to +0x98..+0x9F. That re-ranking is gated on PLAYERS being 1 or 2 (0x0006254C), so in
+// a versus nothing of the game's own writes the rank back over ours.
+namespace {
+constexpr uint32_t FV2_TASK_TABLE_P2 = 0x0007510C;     // -> player 2's task (0x00700100)
+constexpr uint32_t FV2_TASK_TABLE_CPU2 = 0x00075114;   // -> CPU1's task (0x00700300)
+constexpr uint32_t FV2_CPU_RANK = 0x94;
+constexpr uint32_t FV2_CPU_ROWS = 0x00082F88;
+}
+
+static uint32_t fv2_word(const std::vector<uint8_t> &ram, uint32_t a)
+{
+	return a + 3 < ram.size() ? *reinterpret_cast<const uint32_t *>(&ram[a]) : 0;
+}
+
+int Model3::fv2_p2_pad() const
+{
+	if (!is_fv2()) return -1;
+	const uint32_t task = fv2_word(ram, FV2_TASK_TABLE_P2);
+	if (task < 0x00700000 || task + 3 >= ram.size()) return -1;
+	// NOT bit 0: a player's word reads 0x2A in a fight (bit 0 clear) and 0 when nobody is in -- measured,
+	// a one-player fight and a versus. Bit 0 is the CPU tasks' (ori 1 at 0x0000B6A0); a player's is not.
+	const uint32_t w = fv2_word(ram, task);
+	if (w == 0) return -1;
+	return (w & 2) ? 1 : 0;
+}
+
+int Model3::fv2_set_p2_pad(bool pad)
+{
+	const int now = fv2_p2_pad();
+	if (now < 0) return -1;
+	if (now == (pad ? 1 : 0)) return 0;
+	const uint32_t task = fv2_word(ram, FV2_TASK_TABLE_P2);
+	uint8_t &low = ram[(task + 3) ^ 3];
+	low = uint8_t(pad ? (low | 2) : (low & ~2));
+	return 1;
+}
+
+int Model3::fv2_cpu2_rank() const
+{
+	if (!is_fv2()) return -128;
+	const uint32_t task = fv2_word(ram, FV2_TASK_TABLE_CPU2);
+	if (task < 0x00700000 || task + 0xA0 >= ram.size()) return -128;
+	if (!(fv2_word(ram, task) & 1)) return -128;
+	return int(int8_t(ram[(task + FV2_CPU_RANK) ^ 3]));
+}
+
+int Model3::fv2_set_cpu2_rank(int rank)
+{
+	if (fv2_cpu2_rank() == -128 || rank < 0 || rank > 31) return -1;
+	const uint32_t task = fv2_word(ram, FV2_TASK_TABLE_CPU2);
+	if (FV2_CPU_ROWS + 32 * 16 >= ram.size()) return -1;
+	const uint32_t row = FV2_CPU_ROWS + uint32_t(rank) * 16;
+	auto b = [&](uint32_t a) -> uint8_t & { return ram[a ^ 3]; };
+	bool wrote = false;
+	auto put = [&](uint32_t a, uint8_t v) { if (b(a) != v) { b(a) = v; wrote = true; } };
+	put(task + FV2_CPU_RANK, uint8_t(rank));
+	for (uint32_t i = 0; i < 6; i++) put(task + 0x84 + i, b(row + i));          // the three halfwords
+	for (uint32_t i = 8; i < 16; i++) put(task + 0x98 + (i - 8), b(row + i));   // the eight bytes
+	return wrote ? 1 : 0;
+}
+
+// ---- THE ARMOUR GIVEN BACK: the Dreamcast's ARMOR RECOVERY ----
+//
+// The console's SET UP (0x8C053C0C) calls 0x8C011B48 for the side(s) ARMOR RECOVERY names. That routine is the
+// arcade's 0x00067BE4 instruction for instruction, on the same record layout (armor_flag is +0xF44 on both:
+// the arcade's Honey test at 0x00057A1C reads it there). What the arcade's writes, with r14 the record:
+//
+//   00067C40..48   stw 0 -> +0xF44, +0xF38, +0xF3C
+//   00067C54..5C   stb 0 -> +0xEFA, +0x19CA, +0x19C9
+//   00067C60..64   word 0 &= ~2
+//   00067CB0       +0xF40, +0xF42 (the two pieces' points), +0xA0, +0xF34, +0xF2C, +0xF30, word 0 bit 1, +0xF44
+//   00068248       24 pieces of 0x70 bytes from +0xF48, so to +0x19C8
+//
+// So the copy is those bytes as the reset left them, taken at the first frame a round is fought: +0xA0..+0xA3,
+// +0xEFA, +0xF2C..+0x19DB, and bit 1 of word 0. The records are [0x0007511C] and [0x00075120] (0x00700500,
+// 0x00707500: fv2_colour's two).
+namespace {
+constexpr uint32_t FV2_RECORD_TABLE = 0x0007511C;
+constexpr uint32_t FV2_ARMOR_LO = 0xF2C, FV2_ARMOR_HI = 0x19DC;
+constexpr size_t FV2_ARMOR_SIZE = 4 + 1 + (FV2_ARMOR_HI - FV2_ARMOR_LO) + 1;
+}
+
+bool Model3::fv2_armor_take(int player, std::vector<uint8_t> &out) const
+{
+	if (!is_fv2() || player < 0 || player > 1) return false;
+	const uint32_t rec = fv2_word(ram, FV2_RECORD_TABLE + 4 * uint32_t(player));
+	if (rec < 0x00700000 || rec + FV2_ARMOR_HI >= ram.size()) return false;
+	out.clear();
+	for (uint32_t i = 0; i < 4; i++) out.push_back(ram[(rec + 0xA0 + i) ^ 3]);
+	out.push_back(ram[(rec + 0xEFA) ^ 3]);
+	for (uint32_t a = FV2_ARMOR_LO; a < FV2_ARMOR_HI; a++) out.push_back(ram[(rec + a) ^ 3]);
+	out.push_back(uint8_t(ram[(rec + 3) ^ 3] & 2));
+	return out.size() == FV2_ARMOR_SIZE;
+}
+
+bool Model3::fv2_armor_put(int player, const std::vector<uint8_t> &in)
+{
+	if (!is_fv2() || player < 0 || player > 1 || in.size() != FV2_ARMOR_SIZE) return false;
+	const uint32_t rec = fv2_word(ram, FV2_RECORD_TABLE + 4 * uint32_t(player));
+	if (rec < 0x00700000 || rec + FV2_ARMOR_HI >= ram.size()) return false;
+	size_t k = 0;
+	for (uint32_t i = 0; i < 4; i++) ram[(rec + 0xA0 + i) ^ 3] = in[k++];
+	ram[(rec + 0xEFA) ^ 3] = in[k++];
+	for (uint32_t a = FV2_ARMOR_LO; a < FV2_ARMOR_HI; a++) ram[(rec + a) ^ 3] = in[k++];
+	uint8_t &low = ram[(rec + 3) ^ 3];
+	low = uint8_t((low & ~2) | (in[k] & 2));
+	return true;
+}
+
 } // namespace m3

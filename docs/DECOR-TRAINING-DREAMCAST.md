@@ -320,8 +320,8 @@ Le journal est `injection.log`, dans le dossier de la scène. Il note chaque cha
 
 ## 7. Ce qui n'est pas fait
 
-- **Le menu d'entraînement de la Dreamcast** n'est pas porté. La borne n'a pas ce mode ; c'est la ligne TRAINING du portage
-  (menu Échap) qui mène au décor, avec ses propres réglages, depuis l'attract comme en cours de partie (vérifié dans
-  `fv2.exe`). `3-MODE TRAINING.cmd` charge le décor sans le forcer ailleurs.
+- **Le menu d'entraînement de la Dreamcast** est porté depuis : sa page de pause (CPU RANK, ARMOR RECOVERY, DEAD, SET UP…)
+  est décrite dans `MANNEQUIN-TRAINING-DREAMCAST.md`. Seule la liste des coups (COMMAND) manque. La ligne TRAINING du menu
+  Échap mène au décor, depuis l'attract comme en cours de partie. `3-MODE TRAINING.cmd` charge le décor sans le forcer ailleurs.
 - **La première version** n'a été vérifiée que dans son programme, comme la Révision A : jamais lancée avec ce décor.
 - Les ombres des combattants et la poussière restent celles de la borne.

@@ -392,6 +392,18 @@ public:
 	// copy the game loads from its backup. model3.cpp carries the instructions it was read from. TRAINING's
 	// first lever (fv2_versus.h).
 	int fv2_freeze_timer(bool on);
+	// THE DUMMY OF THE TRAINING, by the game's own two bytes (docs/MANNEQUIN-TRAINING-DREAMCAST.md): bit 1
+	// (value 2) of player 2's task word says A PAD DRIVES HIM, and the CPU task skips him while it is set; the
+	// CPU task's +0x94 is cpu_rank, with the sixteen-byte row the game derives from it. Each returns -1 for
+	// no such thing (not this game, no live task), 0 for nothing to write, 1 when it wrote.
+	int fv2_p2_pad() const;                  // 1 a pad drives player 2, 0 the CPU does, -1 no live task
+	int fv2_set_p2_pad(bool pad);
+	int fv2_cpu2_rank() const;               // signed, as the game reads it; -128 when there is no task
+	int fv2_set_cpu2_rank(int rank);         // the byte and the row, as 0x00062650..0x000626B4 write them
+	// THE ARMOUR, as the game's own reset leaves it (0x00067BE4, the Dreamcast's 0x8C011B48): a copy of every
+	// byte that reset writes in a fighter's record, taken and put back. player 0 or 1; false for no record.
+	bool fv2_armor_take(int player, std::vector<uint8_t> &out) const;
+	bool fv2_armor_put(int player, const std::vector<uint8_t> &in);
 	std::vector<uint8_t> security;   // 128 KB, host-order words
 	std::vector<std::pair<size_t, std::vector<uint8_t>>> free_play_text;   // what hide_free_play_text replaced
 

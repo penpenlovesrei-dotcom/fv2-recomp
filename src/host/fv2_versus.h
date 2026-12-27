@@ -39,6 +39,7 @@
 #include "../video/r3d_inject.h"   // (is the Dreamcast's training stage there to be fought on?)
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 class Fv2Versus
 {
@@ -142,8 +143,9 @@ public:
 	// AND ONE PLAYER CHOOSES BOTH FIGHTERS, which is route_training: the mode opens a two-player versus, so
 	// the select screen comes up with two cursors and there is one pair of hands.
 	//
-	// THE DUMMY'S BEHAVIOUR IS NOT HERE. Nothing stands in for it and nothing pretends to: player 2 is a
-	// second pad, and with nobody on it he stands still, which is a dummy of a kind but not a chosen one.
+	// THE DUMMY'S BEHAVIOUR is the console's CPU RANK, the first line of its training pause, and it is the
+	// game's own CPU that fights: see THE DUMMY below. Its first value, G, is the dummy as it was -- player 2 a
+	// second pad with nobody on it, standing still -- and it is the default, on the console as here.
 	// AND WHERE THE DREAMCAST'S OWN TRAINING STAGE IS THERE TO BE DRAWN (VF3_SCENE, r3d_inject.h) the training is
 	// fought on it: scene 0, which the draw returns like any other once its entry is the free one.
 	static constexpr int MARBLE_ARENA = 3, TEST_STAGE = 0;
@@ -151,6 +153,122 @@ public:
 	bool train_fighting = false;     // a round is being fought: what the column of inputs is drawn over
 	int train_took[2] = { 0, 0 };    // points taken off each player this frame; the host reads them and clears them
 	int train_hush = 0;              // frames in which the announcer's two lines are dropped (main.cpp)
+
+	// ---- THE DUMMY: THE CONSOLE'S "CPU RANK" ----
+	//
+	// Read in both programs (docs/MANNEQUIN-TRAINING-DREAMCAST.md), and it is NOT INPUT INJECTION: it is a
+	// flag the fight logic tests. Bit 1 of player 2's task word says a pad drives him; the arcade's CPU task
+	// skips its whole frame while it is set (0x0006242C), and the game itself clears it to hand the loser of a
+	// versus to the CPU (0x0000DC38). The Dreamcast's training writes that same bit (0x8C046076): set for
+	// its first value, cleared for the others, and the rank it then gives the CPU is its table 0x8C0CD1FF,
+	// written into the CPU work's +0x94 (0x8C022554) -- the same offset as the arcade's cpu_rank. So the
+	// nine values are the console's nine, with the console's words, and the ranks are the console's numbers.
+	//
+	// Each frame of a round being fought: the bit cleared and the rank held (the CPU task writes its own rank
+	// when it starts, so a write made once would not survive the next round). Read before the first write,
+	// given back when the round is no longer being fought, when the training ends and in an online match.
+	static constexpr int DUMMY_COUNT = 9;
+	static const char *dummy_name(int i)
+	{
+		static const char *const N[DUMMY_COUNT] = { "G", "F", "E", "D", "C", "B", "A", "SuperA", "Master" };
+		return i >= 0 && i < DUMMY_COUNT ? N[i] : "?";
+	}
+	static int dummy_rank(int i)   // 0x8C0CD1FF; the first is 0xFF and is never written: the pad keeps him
+	{
+		static const int R[DUMMY_COUNT] = { -1, 0, 2, 6, 10, 16, 24, 28, 30 };
+		return i >= 0 && i < DUMMY_COUNT ? R[i] : -1;
+	}
+	int dummy = 0;                   // the line's value, kept from one training to the next as the console does
+
+	// ---- THE REST OF THE CONSOLE'S PAUSE: ARMOR RECOVERY, DEAD, SET UP ----
+	//
+	// The console's page is nine lines, drawn by the table 0x8C1189D4 and answered by the table 0x8C1189B0, in
+	// this order: CANCEL, SELECT, CPU RANK, ARMOR RECOVERY, DEAD, SET UP, COMMAND, CONTROLLER, MENU. The three
+	// values are EDITED in 0x8C3547D8/E0/DC and only APPLIED by SET UP (0x8C053C0C), which copies them into
+	// 0x8C2129E4/EC/E8 and resumes; CANCEL (0x8C053926) resumes without applying. So here: pend_* is what the
+	// page shows, and train_setup() is SET UP.
+	//
+	//   ARMOR RECOVERY  NO, PLY, CPU, ALL (0x8C053CD0): SET UP gives the armour back to nobody, the trainee, the
+	//                   dummy or both -- the game's own armour reset, 0x8C011B48, the arcade's 0x00067BE4. Here
+	//                   that reset's result is kept from the round's first frame and put back
+	//                   (Model3::fv2_armor_take / _put). Once, at SET UP, as the console does.
+	//   DEAD            OFF, ON (0x8C03B576..0x8C03B59A): whether the dummy can be knocked out; the trainee never
+	//                   can. OFF keeps the floor under the dummy's life, which is what this mode always did, and
+	//                   SET UP fills his life as 0x8C053C7A does. ON takes the floor from under the DUMMY ONLY: his
+	//                   K.O. ends the round, as on the console. The console starts at ON; here OFF stays the
+	//                   default, the floor being one of the four measured mechanisms.
+	static constexpr int ARMOR_COUNT = 4;
+	static const char *armor_name(int i)
+	{
+		static const char *const N[ARMOR_COUNT] = { "NO", "PLY", "CPU", "ALL" };
+		return i >= 0 && i < ARMOR_COUNT ? N[i] : "?";
+	}
+	int armor = 0, dead = 0;                     // applied
+	int pend_dummy = 0, pend_armor = 0, pend_dead = 0;   // shown on the page, applied by SET UP
+
+	// CPU RANK and DEAD take effect AS THEY ARE CHANGED, not at the page's close -- Frederic's of the
+	// 2026-12-27: a choice that showed nothing until validated read as a choice that did nothing. CANCEL puts
+	// back what they were when the page opened. ARMOR RECOVERY stays an action, done when the page applies.
+	int open_dummy = 0, open_dead = 0;
+	void train_page_opened() { pend_dummy = open_dummy = dummy; pend_armor = armor; pend_dead = open_dead = dead; }
+	void train_live(m3::Model3 &b)
+	{
+		dummy = pend_dummy;
+		dead = pend_dead;
+		step_dummy(b, train_fighting);
+	}
+	void train_cancel(m3::Model3 &b)
+	{
+		pend_dummy = dummy = open_dummy;
+		pend_dead = dead = open_dead;
+		pend_armor = armor;
+		step_dummy(b, train_fighting);
+	}
+	static const char *dummy_says(int i)
+	{
+		static const char *const S[DUMMY_COUNT] = {
+			"G: the dummy stands still (player 2's pad, nobody on it).",
+			"F: the game's CPU fights, cpu_rank 0 -- the weakest.",
+			"E: the game's CPU, cpu_rank 2.",
+			"D: the game's CPU, cpu_rank 6.",
+			"C: the game's CPU, cpu_rank 10.",
+			"B: the game's CPU, cpu_rank 16.",
+			"A: the game's CPU, cpu_rank 24.",
+			"SuperA: the game's CPU, cpu_rank 28.",
+			"Master: the game's CPU, cpu_rank 30 -- the strongest." };
+		return i >= 0 && i < DUMMY_COUNT ? S[i] : "";
+	}
+
+	void train_setup(m3::Model3 &b)
+	{
+		dummy = pend_dummy; armor = pend_armor; dead = pend_dead;
+		fprintf(stderr, "Fighting Vipers 2's training: SET UP -- CPU RANK %s, ARMOR RECOVERY %s, DEAD %s\n",
+		        dummy_name(dummy), armor_name(armor), dead ? "ON" : "OFF");
+		// the trainee is player 1, the dummy player 2: PLY is 0, CPU is 1, ALL both
+		for (int p = 0; p < 2; p++) {
+			const bool give = armor == 3 || (armor == 1 && p == 0) || (armor == 2 && p == 1);
+			if (!give) continue;
+			if (armor_snap[p].empty()) {
+				fprintf(stderr, "Fighting Vipers 2's training: no armour kept for player %d yet -- nothing given back\n", p + 1);
+				continue;
+			}
+			if (b.fv2_armor_put(p, armor_snap[p]))
+				fprintf(stderr, "Fighting Vipers 2's training: player %d's armour given back\n", p + 1);
+		}
+		if (!dead) {
+			const int max = b.fv2_life_max(2);
+			if (max > 0 && b.fv2_set_life(2, max)) train_was[1] = max;
+		}
+		step_dummy(b, train_fighting);
+	}
+
+	// SELECT: the console's 0x8C053998 goes back to the character select. Here that is the road CHANGE YOUR
+	// VIPER already takes, which keeps the training (leave_match, L_TO_SELECT), from a round still being fought.
+	void train_pause_select(m3::Model3 &b)
+	{
+		fprintf(stderr, "Fighting Vipers 2's training: SELECT chosen, the round still being fought\n");
+		leave_match(b, L_TO_SELECT, false);
+	}
 
 	void start_training(m3::Model3 &b)
 	{
@@ -421,6 +539,34 @@ private:
 	bool leave_training = false;         // whether the way out now running leads back into a training
 	bool train_start_was = false;        // Start as it read last frame: the page opens on the press, not on the hold
 
+	std::vector<uint8_t> armor_snap[2];  // the armour as the game's reset left it (ARMOR RECOVERY)
+	bool dummy_took = false;             // player 2's pad bit is cleared BY US, and so to be given back
+	int dummy_rank_was = -128;           // the CPU's rank as read before our first write
+
+	void step_dummy(m3::Model3 &b, bool fighting)
+	{
+		const int rank = dummy_rank(dummy);
+		if (training_on && fighting && rank >= 0) {
+			if (!dummy_took) {
+				if (b.fv2_p2_pad() != 1) return;          // no live task, or not a pad's: nothing of ours to take
+				dummy_rank_was = b.fv2_cpu2_rank();
+				if (dummy_rank_was == -128) return;       // no CPU task to hand him to
+				b.fv2_set_p2_pad(false);
+				dummy_took = true;
+				fprintf(stderr, "Fighting Vipers 2's training: the dummy handed to the CPU, rank %s (%d; it was %d)\n",
+				        dummy_name(dummy), rank, dummy_rank_was);
+			}
+			b.fv2_set_p2_pad(false);   // held: the game writes this word at its own events
+			b.fv2_set_cpu2_rank(rank);
+			return;
+		}
+		if (!dummy_took) return;
+		dummy_took = false;
+		b.fv2_set_p2_pad(true);
+		if (dummy_rank_was >= 0 && dummy_rank_was <= 31) b.fv2_set_cpu2_rank(dummy_rank_was);
+		fprintf(stderr, "Fighting Vipers 2's training: the dummy given back to the pad, the rank to %d\n", dummy_rank_was);
+	}
+
 	void train_arm()
 	{
 		for (int i = 0; i < 2; i++) { train_was[i] = -1; train_quiet[i] = 0; train_took[i] = 0; }
@@ -437,6 +583,7 @@ private:
 			train_punch_held = false;
 			train_pick_arm = false;
 			if (train_froze) { b.fv2_freeze_timer(false); train_froze = false; }
+			step_dummy(b, false);
 			return;
 		}
 		const int m = b.fv2_mode(), su = b.fv2_submode();
@@ -460,10 +607,19 @@ private:
 		else if (train_hush > 0) train_hush--;
 		const bool fighting = (m == 6 || m == 7) && (su == 11 || su == 12);
 		train_fighting = fighting;
+		// THE ARMOUR AS THE GAME'S RESET LEFT IT, kept at the first frame of a fight: off the fight screens the
+		// copy is dropped, so another pair of fighters is copied afresh.
+		if (m != 6 && m != 7) { armor_snap[0].clear(); armor_snap[1].clear(); }
+		else if (fighting)
+			for (int p = 0; p < 2; p++)
+				if (armor_snap[p].empty() && b.fv2_armor_take(p, armor_snap[p]))
+					fprintf(stderr, "Fighting Vipers 2's training: player %d's armour kept (%zu bytes)\n", p + 1,
+					        armor_snap[p].size());
 		// The clock, held by the game's own switch. Held rather than written once because that CONFIG block is
 		// a working copy the game loads from its backup.
 		b.fv2_freeze_timer(fighting);
 		train_froze = fighting;
+		step_dummy(b, fighting);
 		if (!fighting) {
 			for (int i = 0; i < 2; i++) { train_was[i] = -1; train_quiet[i] = 0; }
 			return;
@@ -472,6 +628,13 @@ private:
 			const int k = who - 1;
 			const int max = b.fv2_life_max(who), now = b.fv2_life(who);
 			if (max <= 0 || now < 0) { train_was[k] = -1; continue; }
+			// DEAD ON: the dummy's life is NOT HELD AT ALL -- neither the floor nor the fill after the delay, which
+			// gave it back by itself (Frederic's of the 2026-12-27). What he takes is still counted for the column.
+			if (who == 2 && dead) {
+				if (train_was[k] >= 0 && train_was[k] > now) train_took[k] += train_was[k] - now;
+				train_was[k] = now;
+				continue;
+			}
 			const int floor = max * TRAIN_FLOOR / 100;
 			if (train_was[k] < 0) { train_was[k] = now; train_quiet[k] = 0; }
 			// DAMAGE IS WHAT THE GAME TOOK OFF SINCE WE LAST LEFT IT, never what we put there ourselves: every
@@ -841,6 +1004,7 @@ private:
 		train_fighting = false;
 		train_hush = 0;
 		if (train_froze) { b.fv2_freeze_timer(false); train_froze = false; }
+		step_dummy(b, false);
 		scene = NO_STAGE;
 		stage_from_panel = false;
 		over_done = false;

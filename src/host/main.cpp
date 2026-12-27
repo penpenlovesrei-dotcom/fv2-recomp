@@ -84,6 +84,7 @@
 //                        the loop: b3@200 its button 3, h1@260 its hat (1 up, 2 right, 4 down, 8 left), +0@300 or
 //                        -1@300 an axis to one end (each 8 passes), q@900 quit (a run that saves), p@100 plugged
 //                        in then (not at the start); "1": no presses
+//   VF3_TEST_TRAINING=F:R:D the TRAINING row at game frame F, CPU RANK R and DEAD D applied (fv2_versus.h)
 //   VF3_SHOT_AT=n,...    the window as drawn at these passes of the loop, to build/host_window_at_N.png
 //   VF3_TEST_RESIZE=WxH@n the window resized to W x H points at pass n, as by hand (Display > Window size goes Free);
 //                        WxH+X+Y@n: and moved to X, Y
@@ -2573,7 +2574,7 @@ int main(int argc, char **argv)
 	// panel's two above on purpose: the panel's match is decided and its EXIT asks for GAME OVER, while this
 	// one's round is still being FOUGHT and leaves by the game's own end of a round (fv2_versus.h).
 	bool versus_train_up = false;
-	int versus_train_want = -1;        // 0 is EXIT; -1 is RESUME, which is simply the page closing
+	int versus_train_want = -1;        // -1 the page closed (applies), 0 MENU, 1 SELECT, 2 SET UP, 3 CANCEL
 	int versus_pick = -1;              // the arena chosen, acted on once the page's hold is over
 	uint64_t versus_lock_ns = 0;       // when it was answered (the page keeps the blink, the host the clock)
 	const uint64_t BOOT_FRAMES = uint64_t(board.profile->boot_frames);   // the boot, up to the SEGA logo (the PC way: unseen)
@@ -5451,9 +5452,47 @@ int main(int argc, char **argv)
 	// matters; RESUME is the other, because a page you cannot leave is a trap, and it is the console build's
 	// own first pause line.
 	auto training_page = [&] {
+		// THE CONSOLE'S OWN NINE LINES, in its order and its words (fv2_versus.h, THE REST OF THE CONSOLE'S
+		// PAUSE), less COMMAND: the move list is the console's data and this port does not carry it.
 		menu_page p{ "TRAINING", tr::M_TRAINING_NOTE, {} };
-		p.items.push_back({ "RESUME", "", {}, {}, [&] { versus_train_want = -1; menu.close(); } });
-		p.items.push_back({ "EXIT", "", {}, {}, [&] { versus_train_want = 0; menu.close(); } });
+		p.items.push_back({ "CANCEL", "Back to the fight; what was changed here is dropped.", {}, {},
+		                    [&] { versus_train_want = 3; menu.close(); } });
+		p.items.push_back({ "SELECT", "Back to the character select, the training kept.", {}, {},
+		                    [&] { versus_train_want = 1; menu.close(); } });
+		p.items.push_back({ "CPU RANK", "G: the dummy stands still. F to Master: the game's own CPU fights him, at the Dreamcast's ranks.",
+		                    [&] { return std::string(Fv2Versus::dummy_name(fv2_versus.pend_dummy)); },
+		                    [&](int d) {
+		                        fv2_versus.pend_dummy = (fv2_versus.pend_dummy + d + Fv2Versus::DUMMY_COUNT) % Fv2Versus::DUMMY_COUNT;
+		                        if (game.emu_thread.joinable()) game.job_wait();
+		                        fv2_versus.train_live(board);
+		                    }, {}, false, {}, false, false,
+		                    [&] { return std::string(Fv2Versus::dummy_says(fv2_versus.pend_dummy)); },
+		                    [&] { return true; } });
+		p.items.push_back({ "ARMOR RECOVERY", "At SET UP, the armour given back: to nobody, to you (PLY), to the dummy (CPU), or to both.",
+		                    [&] { return std::string(Fv2Versus::armor_name(fv2_versus.pend_armor)); },
+		                    [&](int d) {
+		                        fv2_versus.pend_armor = (fv2_versus.pend_armor + d + Fv2Versus::ARMOR_COUNT) % Fv2Versus::ARMOR_COUNT;
+		                    }, {}, false, {}, false, false,
+		                    [&] {
+		                        static const char *const S[] = { "NO: nobody's armour is given back.", "PLY: your armour comes back when the page closes.",
+		                                                         "CPU: the dummy's armour comes back when the page closes.", "ALL: both armours come back when the page closes." };
+		                        return std::string(S[fv2_versus.pend_armor & 3]);
+		                    },
+		                    [&] { return true; } });
+		p.items.push_back({ "DEAD", "ON: the dummy can be knocked out. OFF: his life never falls that low. You never can be.",
+		                    [&] { return std::string(fv2_versus.pend_dead ? "ON" : "OFF"); },
+		                    [&](int) {
+		                        fv2_versus.pend_dead = !fv2_versus.pend_dead;
+		                        if (game.emu_thread.joinable()) game.job_wait();
+		                        fv2_versus.train_live(board);
+		                    }, {}, false, {}, false, false,
+		                    [&] { return std::string(fv2_versus.pend_dead ? "ON: the dummy's life is left alone -- it does not come back, and he can be knocked out."
+		                                                                  : "OFF: the dummy's life comes back and never falls low enough for a K.O."); },
+		                    [&] { return true; } });
+		p.items.push_back({ "SET UP", "Apply these settings and go back to the fight.", {}, {},
+		                    [&] { versus_train_want = 2; menu.close(); } });
+		p.items.push_back({ "CONTROLLER", tr::M_CONTROLS_HELP, {}, {}, [&] { menu.push(controls_page()); } });
+		p.items.push_back({ "MENU", "Leave the training.", {}, {}, [&] { versus_train_want = 0; menu.close(); } });
 		return p;
 	};
 	auto versus_page = [&] {
@@ -6031,6 +6070,7 @@ int main(int argc, char **argv)
 				// OPENED AS THE TOP PAGE and not pushed over the main one, which is where it parts from the
 				// panel: this is a PAUSE. There IS a fight to go back to, so backing out of it has to put the
 				// player back in the round, and that is what closing the menu does.
+				fv2_versus.train_page_opened();
 				menu.open(training_page());
 				sync_menu_sound();
 			}
@@ -6252,6 +6292,12 @@ int main(int argc, char **argv)
 			versus_train_up = false;
 			if (game.emu_thread.joinable()) game.job_wait();
 			if (versus_train_want == 0) fv2_versus.train_pause_exit(board);
+			else if (versus_train_want == 1) fv2_versus.train_pause_select(board);
+			// THE PAGE CLOSED BY START OR ESCAPE APPLIES, as SET UP does: holding the console's rule (only SET UP
+			// applies) lost every change made by a player who closed the page the usual way -- Frederic's of the
+			// 2026-12-27. CANCEL is the one line that drops them.
+			else if (versus_train_want == 3) fv2_versus.train_cancel(board);
+			else fv2_versus.train_setup(board);
 			versus_train_want = -1;
 		}
 		if (versus_panel_up && !menu.is_open()) {
@@ -6639,6 +6685,21 @@ int main(int argc, char **argv)
 				SDL_PutAudioStreamData(audio, game.audio.data(), int(game.audio.size() * sizeof(int16_t)));
 			game.audio.clear();
 			for (auto &k : test_keys) if (k.second == game_frame) { send_key(k.first); window_shots.push_back(game_frame + 3); }
+			// VF3_TEST_TRAINING=F:R:D (tests): at game frame F, the TRAINING row chosen, CPU RANK R (0..8) and DEAD D
+			// set as SET UP would -- the dummy's levers run end to end without a hand on the pause page.
+			if (static const char *tt = getenv("VF3_TEST_TRAINING"); tt && board.is_fv2()) {
+				unsigned long long f = 0; int r = 0, d = 0;
+				if (sscanf(tt, "%llu:%d:%d", &f, &r, &d) >= 1 && f == game_frame) {
+					if (game.emu_thread.joinable()) game.job_wait();
+					fv2_modes.let_go_all(board, "Training chosen (test)");
+					if (!fv2_font.tried) fv2_font.load(ren, find_assets(), stderr);
+					if (!fv2_train.tried) fv2_train.load(ren, find_assets(), &fv2_font, stderr);
+					fv2_train.clear();
+					fv2_versus.start_training(board);
+					fv2_versus.pend_dummy = r; fv2_versus.pend_dead = d; fv2_versus.pend_armor = 0;
+					fv2_versus.train_setup(board);
+				}
+			}
 			if (quit_after >= 0 && int64_t(game_frame) >= quit_after) running = false;
 			switch (hk) {
 			case hotkey::menu: open_menu(); break;
