@@ -5,7 +5,7 @@ Ce qui a été lu dans le programme Dreamcast et dans celui de la borne, et comm
 **État : compilé et vu à l'écran le 2026-12-27**, sur `fv2-yakuza-stable33` (`4628edf`), branche `decor-training-dreamcast`.
 Un combat à un joueur scripté (`vf3run --rec`, `VF3_STAGE=0`, `VF3_SCENE=<donnees>`) passe les manches 1, 2 et 3 sur deux
 adversaires : le décor est construit (« 40 modèles construits, 0 sans rôle, 40 attendus ») et le ring reste droit à chaque
-manche. Puis joué dans `fv2.exe` : décor, musique de la piste 24, lasers adoucis, textures nettes au loin, parois qui cassent. Les images ont été comparées à la seule capture Dreamcast du décor (`4-etats-flycast/Fighting_Vipers_2_1.png`) ;
+manche. Puis joué dans `fv2.exe` : décor, musique de la piste 24, lasers adoucis, textures nettes au loin, parois qui cassent. Les images ont été comparées à la seule capture Dreamcast du décor (`sega-dreamcast/captures/Fighting_Vipers_2_1.png` du dossier de données) ;
 `capture_test_arcade.png` n'est pas une référence : elle ne montre que l'écran SEGA du démarrage.
 
 - Dreamcast : `1ST_READ.BIN`, SH-4, chargé en `0x8C010000`. Les adresses `0x8C…` sont les siennes.
@@ -66,7 +66,7 @@ cylindre.
 ### Ce qui avait été écrit avant, et pourquoi c'était faux
 
 - Une mesure d'horizon sur « `Fighting Vipers 2.png` (manche 2) » : cette image est l'écran titre. Des dix PNG de
-  `4-etats-flycast`, un seul montre TEST (`_1`, manche inconnue) ; les autres sont d'autres décors.
+  `sega-dreamcast/captures`, un seul montre TEST (`_1`, manche inconnue) ; les autres sont d'autres décors.
 - `cherche_roulis.py` n'a jamais pu tourner : il demande des sauvegardes Flycast `.state`, et il n'en reste aucune sur la
   machine, seulement leurs vignettes PNG. La conclusion ci-dessus ne lui doit rien.
 - `0x8C1C039C`, `0x8C1C03A0` et `0x8C1C03A4`, que l'on prenait pour un angle de scène, sont la **direction de la lumière**,
@@ -322,6 +322,6 @@ Le journal est `injection.log`, dans le dossier de la scène. Il note chaque cha
 
 - **Le menu d'entraînement de la Dreamcast** est porté depuis : sa page de pause (CPU RANK, ARMOR RECOVERY, DEAD, SET UP…)
   est décrite dans `MANNEQUIN-TRAINING-DREAMCAST.md`. Seule la liste des coups (COMMAND) manque. La ligne TRAINING du menu
-  Échap mène au décor, depuis l'attract comme en cours de partie. `3-MODE TRAINING.cmd` charge le décor sans le forcer ailleurs.
+  Échap mène au décor, depuis l'attract comme en cours de partie. `2-MODE TRAINING.cmd` (dossier de données) charge le décor sans le forcer ailleurs.
 - **La première version** n'a été vérifiée que dans son programme, comme la Révision A : jamais lancée avec ce décor.
 - Les ombres des combattants et la poussière restent celles de la borne.
