@@ -5,7 +5,7 @@ Ce qui a été lu dans le programme Dreamcast et dans celui de la borne, et comm
 **État : compilé et vu à l'écran le 2026-12-27**, sur `fv2-yakuza-stable33` (`4628edf`), branche `decor-training-dreamcast`.
 Un combat à un joueur scripté (`vf3run --rec`, `VF3_STAGE=0`, `VF3_SCENE=<donnees>`) passe les manches 1, 2 et 3 sur deux
 adversaires : le décor est construit (« 40 modèles construits, 0 sans rôle, 40 attendus ») et le ring reste droit à chaque
-manche. Puis joué dans `fv2.exe` : décor, musique de la piste 24, lasers adoucis, textures nettes au loin. Les images ont été comparées à la seule capture Dreamcast du décor (`4-etats-flycast/Fighting_Vipers_2_1.png`) ;
+manche. Puis joué dans `fv2.exe` : décor, musique de la piste 24, lasers adoucis, textures nettes au loin, parois qui cassent. Les images ont été comparées à la seule capture Dreamcast du décor (`4-etats-flycast/Fighting_Vipers_2_1.png`) ;
 `capture_test_arcade.png` n'est pas une référence : elle ne montre que l'écran SEGA du démarrage.
 
 - Dreamcast : `1ST_READ.BIN`, SH-4, chargé en `0x8C010000`. Les adresses `0x8C…` sont les siennes.
@@ -297,7 +297,6 @@ Le journal est `injection.log`, dans le dossier de la scène. Il note chaque cha
 
 ## 7. Ce qui n'est pas fait
 
-- **La destruction des parois** n'a pas été vue à l'écran : aucune n'a cassé pendant les essais.
 - **Le menu d'entraînement de la Dreamcast** n'est pas porté. La borne n'a pas ce mode ; c'est la ligne TRAINING du portage
   qui mène au décor, avec ses propres réglages.
 - **La première version** n'a été vérifiée que dans son programme, comme la Révision A : jamais lancée avec ce décor.
