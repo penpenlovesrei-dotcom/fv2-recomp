@@ -962,7 +962,11 @@ void blend_vertices(const Model &p, Model &m, float t)
 	auto at = [&](int r, int c) { return M[c * 4 + r]; };
 	const float det = at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) - at(0, 1) * (at(1, 0) * at(2, 2) - at(1, 2) * at(2, 0)) +
 	                  at(0, 2) * (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0));
-	const bool view = std::fabs(det) > 1e-12f;
+	// (against its columns' lengths: a matrix that nearly flattens it, the custom fighter's joints squashed to a few
+	// hundredths across, had a determinant of a few thousandths, and its inverse took the rounding between a's place
+	// and b's 1,900 units off -- huge black joints over the training stage's floor in every other picture)
+	auto len = [&](int c) { return std::sqrt(at(0, c) * at(0, c) + at(1, c) * at(1, c) + at(2, c) * at(2, c)); };
+	const bool view = std::fabs(det) > 0.05f * len(0) * len(1) * len(2) && std::fabs(det) > 1e-12f;
 	float inv[3][3] = {};
 	if (view) {
 		const float k = 1.0f / det;
