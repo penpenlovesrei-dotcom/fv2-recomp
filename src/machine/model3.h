@@ -261,7 +261,7 @@ public:
 	// ---- Fighting Vipers 2's TRAINING STAGE (index 0, TEST; both releases) ----
 	// VF3_STAGE=<n>: the arena, whichever of the game's roads asks for one. Patches CODE in RAM, so it is called as
 	// unlock_roster is, and answers as it does: 1 wrote, 0 nothing to write, -1 not this game. Not for online matches.
-	int force_stage(int n);
+	int force_stage(int n, bool undo = false);   // (undo: Sega's instructions put back where ours are)
 	// The fields of that stage's record the arcade left empty, given the Dreamcast's: data only, held like the rest.
 	// `box` is that version's contact box for a broken wall's pieces (24 words, r3d_inject.h), or null. False: not
 	// this game, or its program not in RAM yet.

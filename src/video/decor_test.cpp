@@ -217,6 +217,37 @@ void SceneBuilder::decor_test(const m3::Model3 &board, Scene &scene)
 	const uint32_t broken = board.fv2_broken_walls();
 	auto down = [&](int i) { return (broken & WALL_BIT[i & 3]) != 0; };
 
+	// CE QUI EST ENTRE LA CAMERA ET LE RING NE SE DESSINE PAS (Dreamcast 0x8C049950, masque 0x8C1E6630, lu par les
+	// dessins des parois 0x8C049EC0 et des coins 0x8C049DC4). La camera est en [0x8C0E428C] + 0x10 (x) et + 0x18 (z).
+	//   paroi i : normale n (0x8C0DCC48 : (0,-6), (-6,0), (0,6), (6,0)), point p = n * s * distance du decor
+	//             (0x8C0DCB24, 1 pour TEST) ; dessinee si n . (p - camera) > 0 : la camera du cote interieur de son plan
+	//   coin i  : p = (+-D, +-D) (0x8C111054 * demi-cote) ; dessine si p . (p - camera) > 0
+	// Le meme masque ecarte ce qui sort de l'ecran ; le portage laisse ce tri-la a son rendu. La Dreamcast ne pose la
+	// regle qu'en combat ([0x8C1F56C8] de 8 a 13, 22, 23 ; 0x8C04A280) et la leve pour quelques plans de la camera ;
+	// le portage la pose toujours : la camera dans le ring, elle ne retire rien.
+	// La camera dans le repere de l'arene : -A^-1 t, A et t ceux de `camera`.
+	float eye_x = 0, eye_z = 0;
+	{
+		const float *m = camera.m;
+		const float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], k = m[10];
+		const float det = a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g);
+		if (std::fabs(det) > 1e-12f) {
+			const float tx = -m[12], ty = -m[13], tz = -m[14];
+			eye_x = (tx * (e * k - f * h) - b * (ty * k - f * tz) + c * (ty * h - e * tz)) / det;
+			eye_z = (a * (e * tz - ty * h) - b * (d * tz - ty * g) + tx * (d * h - e * g)) / det;
+		}
+	}
+	static const float WALL_N[4][2] = { { 0, -1 }, { -1, 0 }, { 0, 1 }, { 1, 0 } };   // (x, z)
+	static const float CORNER[4][2] = { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } };
+	auto wall_seen = [&](int i) {
+		const float *n = WALL_N[i & 3];
+		return n[0] * (n[0] * half - eye_x) + n[1] * (n[1] * half - eye_z) > 0;
+	};
+	auto corner_seen = [&](int i) {
+		const float x = CORNER[i & 3][0] * half, z = CORNER[i & 3][1] * half;
+		return x * (x - eye_x) + z * (z - eye_z) > 0;
+	};
+
 	const m3::Model3::TestStage &t = board.test_stage;
 	const int round = ram.u8(0x00581456);
 	const bool lying = round != 0 && !(round & 1);
@@ -250,10 +281,10 @@ void SceneBuilder::decor_test(const m3::Model3 &board, Scene &scene)
 			draw(d, arena, 0);
 			break;
 		case Injected::WALL:   // les lasers : une transparence tiree au sort a chaque image, nulle une fois sur deux
-			if (!down(d.index) && t.laser > 0) draw(d, arena, 0, t.laser);
+			if (!down(d.index) && wall_seen(d.index) && t.laser > 0) draw(d, arena, 0, t.laser);
 			break;
 		case Injected::CORNER:
-			if (!(down(d.index) && down(d.index + 1))) draw(d, arena, 0);
+			if (!(down(d.index) && down(d.index + 1)) && corner_seen(d.index)) draw(d, arena, 0);
 			break;
 		case Injected::CYLINDER:
 			for (int k = -COPIES; k <= COPIES; k++) {

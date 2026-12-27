@@ -1779,7 +1779,7 @@ constexpr uint32_t FV2_STAGE_RECORD = 0x0058FD90;   // le pointeur vers la fiche
 uint32_t fv2_test_record(const std::string &set) { return set == "fvipers2o" ? 0x00074E44 : 0x0007516C; }
 }
 
-int Model3::force_stage(int n)
+int Model3::force_stage(int n, bool undo)
 {
 	if (!is_fv2() || n < 0 || n > 26 || ram.size() < 0x00590000) return -1;
 	const bool first = set == "fvipers2o";
@@ -1799,8 +1799,8 @@ int Model3::force_stage(int n)
 	int wrote = 0;
 	for (const Site &s : sites) {
 		const uint32_t at = first ? s.first : s.rev_a;
-		if (word(ram, at) != s.sega) continue;   // (lu avant d'ecrire : unlock_roster)
-		word(ram, at) = s.ours;
+		if (word(ram, at) != (undo ? s.ours : s.sega)) continue;   // (lu avant d'ecrire : unlock_roster)
+		word(ram, at) = undo ? s.sega : s.ours;
 		cpu.ram_written(at);
 		wrote = 1;
 	}

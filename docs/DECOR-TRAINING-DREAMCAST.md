@@ -99,6 +99,22 @@ Les objets sont dans l'entrée 75 de `MDL_DAT.AFS`. Tous leurs nœuds ont une po
 
 Une paroi cassée n'est plus dessinée. Un coin ne disparaît que si **ses deux** parois sont cassées.
 
+**Ce qui est entre la caméra et le ring ne se dessine pas.** Comme sur les décors de la borne, dont la grille côté
+caméra n'est pas estompée mais absente. La Dreamcast le calcule pour tous ses décors dans `0x8C049950`, qui remplit le
+masque `[0x8C1E6630]` ; les dessins des parois (`0x8C049EC0`) et des coins (`0x8C049DC4`) le lisent. La caméra est en
+`[0x8C0E428C] + 0x10` (x) et `+ 0x18` (z).
+
+| quoi | test | tables |
+|---|---|---|
+| paroi i | `n · (p − caméra) > 0`, p = n · s · distance du décor | normales `0x8C0DCC48` : (0,−6), (−6,0), (0,6), (6,0) ; distance `0x8C0DCB24`, 1 pour TEST ; bit visible `0x8C0DCBB0` |
+| coin i | `p · (p − caméra) > 0`, p = (±D, ±D) | `0x8C111054` × demi-côté ; bit `0x8C0DCBC4` |
+
+Le même masque écarte ce qui sort de l'écran (les quatre points d'une face hors d'un même bord) ; le portage laisse ce
+tri à son rendu. Les parois cassées y entrent aussi (`0x8C0DCC00`, lu par `0x8C0DCBEC`). La règle n'est posée qu'en
+combat : `0x8C04A280` met `[0x8C111040]` à 0 pour `[0x8C1F56C8]` de 8 à 13, 22 et 23, et la lève pour quelques plans
+de la caméra (sous-états 4, 5, 16 ; 6 à 8 avec le mode de caméra 3). **Le portage la pose toujours** : la caméra dans le
+ring, elle ne retire rien. Il tire la caméra de la vue du combat (`−A⁻¹·t`).
+
 Le convertisseur range les quarts dans l'autre sens : `i = (4 − q) % 4`.
 
 **Textures : niveau 0 à toute distance.** Les sept textures de l'entrée sont en VQ **sans mipmaps** (6144 octets pour
@@ -245,6 +261,12 @@ chaque image désynchronise le décor. Il y a deux chemins :
 de MARBLE ARENA, par `Model3::fv2_hold_stage` : la table de 27 octets que le tirage consulte, donc des données seulement. Le
 tirage accepte l'index 0 comme les autres. Sans `VF3_SCENE`, rien ne change.
 
+**Le TRAINING choisi pendant une partie** ne passe pas par le tirage : le joueur 2 entre dans la partie du joueur 1
+(INTRUDE), et ce combat prend le décor du parcours du joueur 1 (le barrage, constaté). Pour toute la durée d'un tel
+entraînement sur TEST, le portage tient donc l'index 0 dans le code, comme `VF3_STAGE` ci-dessous
+(`hold_training_stage`, main.cpp), et remet les instructions de Sega quand il se termine (`force_stage(0, true)`). Les
+parties suivantes retrouvent leurs décors.
+
 **`VF3_STAGE=<n>`** tient n'importe quel décor, y compris dans une partie à un joueur, qui ne passe pas par le tirage. Il
 patche les lectures, dans les deux versions du jeu :
 
@@ -276,8 +298,8 @@ même nombre de références dans les deux programmes.
 | `src/video/r3d_scene.{h,cpp}` | un appel après la scène du jeu, et le drapeau `Mesh::injected` |
 | `src/video/r3d_raster.{h,cpp}`, `src/gpu/r3d_gpu.{h,cpp}` | la planche du décor : une page de plus, après celles du pack HD. **Aucun shader touché** |
 | `src/machine/model3.{h,cpp}` | `force_stage` (le code), `fv2_fill_test_stage` (la fiche), `fv2_test_stage`, `fv2_broken_walls`, `step_test_stage` |
-| `src/host/fv2_versus.h` | TRAINING se joue sur TEST quand le décor est là |
-| `src/host/main.cpp`, `tools/vf3run.cpp` | `VF3_STAGE` ; dans `main.cpp`, la musique du décor mêlée dans `snd_run` |
+| `src/host/fv2_versus.h` | TRAINING se joue sur TEST quand le décor est là (`training_on_test`) |
+| `src/host/main.cpp`, `tools/vf3run.cpp` | `VF3_STAGE` ; dans `main.cpp`, la musique du décor mêlée dans `snd_run`, et `hold_training_stage` |
 | `src/sound/adx.{h,cpp}` | nouveau : décodeur ADX et lecture en boucle (§ 3 bis) |
 | `tools/adx_decor_test.py` | nouveau : extrait la piste 24 de `ADX_DAT.AFS` en `musique.adx` |
 | `tools/roles_decor_test.py` | nouveau : écrit `roles.txt` et `corps.txt`, et vérifie chaque rôle contre la géométrie |
@@ -292,12 +314,14 @@ Choix qui ne viennent pas d'un binaire :
   `r < 0,5 ? 0 : r`, clignotait sur un écran de PC ; le portage le ramène entre 0,65 (là où la Dreamcast éteint) et 1
   (`0,65 + (r − 0,5) · 0,7`), et s'en approche de 15 % par image (`step_test_stage`).
 - **Niveau de la musique** : mesuré, pas lu (§ 3 bis).
+- **Parois au premier plan** : la règle de la Dreamcast, posée en tout temps et non seulement en combat (§ 2).
 
 Le journal est `injection.log`, dans le dossier de la scène. Il note chaque changement : manche, parois, morceaux.
 
 ## 7. Ce qui n'est pas fait
 
 - **Le menu d'entraînement de la Dreamcast** n'est pas porté. La borne n'a pas ce mode ; c'est la ligne TRAINING du portage
-  qui mène au décor, avec ses propres réglages.
+  (menu Échap) qui mène au décor, avec ses propres réglages, depuis l'attract comme en cours de partie (vérifié dans
+  `fv2.exe`). `3-MODE TRAINING.cmd` charge le décor sans le forcer ailleurs.
 - **La première version** n'a été vérifiée que dans son programme, comme la Révision A : jamais lancée avec ce décor.
 - Les ombres des combattants et la poussière restent celles de la borne.

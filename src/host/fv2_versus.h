@@ -74,6 +74,7 @@ public:
 	bool hold_game() const { return stage_from_panel; }
 	bool live() const { return at != OFF; }
 	bool in_match() const { return at == IN; }
+	bool training_on_test() const { return at != OFF && training_on && scene == TEST_STAGE; }   // (main.cpp: hold_training_stage)
 
 	// ---- the row chosen ----
 	void start(m3::Model3 &b)

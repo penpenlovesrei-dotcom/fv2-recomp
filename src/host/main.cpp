@@ -1423,6 +1423,29 @@ struct Game
 		fprintf(stderr, "VF3_STAGE: arena %d held\n", n);
 		if (rebuilt_after_boot) rebuild_from_ram_if_stale("after the arena was held");
 	}
+	// TRAINING ON THE DREAMCAST'S STAGE, CHOSEN WHILE A GAME WAS RUNNING. Player 2 then steps into player 1's game
+	// (INTRUDE), and that fight takes its arena from player 1's route, not from the draw the versus holds: the dam
+	// of the route, measured, where a training chosen from the attract loop fights on TEST. So for as long as such a
+	// training lasts the choice is held in the code, as VF3_STAGE does, and Sega's code is put back after it.
+	bool training_stage_held = false;
+	void hold_training_stage(bool want)
+	{
+		if (getenv("VF3_STAGE") && *getenv("VF3_STAGE")) return;   // (VF3_STAGE holds it already, and for good)
+		if (want) {
+			board.fv2_fill_test_stage(video::injected_box());
+			if (board.force_stage(0) > 0) {
+				if (!training_stage_held) fprintf(stderr, "TRAINING: the training stage held in the code\n");
+				if (rebuilt_after_boot) rebuild_from_ram_if_stale("after the training stage was held");
+			}
+			training_stage_held = true;
+		} else if (training_stage_held) {
+			training_stage_held = false;
+			if (board.force_stage(0, true) > 0) {
+				fprintf(stderr, "TRAINING over: Sega's code for the arena put back\n");
+				if (rebuilt_after_boot) rebuild_from_ram_if_stale("after the training stage was let go");
+			}
+		}
+	}
 	// The sound board runs on a thread of its own, a frame behind the game (its ~3 ms a frame alongside the next
 	// frame's work, not in a picture's time): it hears only the game's bytes, and its sound is queued a frame later
 	// (the queue kept a frame shorter for it: QUEUED)
@@ -6554,6 +6577,7 @@ int main(int argc, char **argv)
 			}
 			game.hold_roster();   // the hidden fighters, put in as soon as the boot has unpacked the program
 			game.hold_stage(online.phase() == Online::Phase::off);   // and the arena, when one is asked for
+			game.hold_training_stage(online.phase() == Online::Phase::off && fv2_versus.training_on_test());
 			game.settle_recompiler(game_frame);   // and the native code itself, for a program whose boot is not declared
 			// Survival and Random: written the moment a game is running, put back when it is over (fv2_modes.h).
 			// Not in an online match -- they write a byte of the running game, and both sides play the same game.
