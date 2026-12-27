@@ -2060,6 +2060,18 @@ constexpr uint32_t FV2_MATCH_COUNT_VS = 0x0012054D;
 constexpr uint32_t FV2_ROUND_TIME_VS = 0x00120556;
 // (the two fighter records' pointers are in the program and move with it: Model3::fv2_sites)
 constexpr uint32_t FV2_LIFE_IN_BLOCK = 0x66, FV2_LIFE_MAX_IN_BLOCK = 0x68;
+constexpr uint32_t FV2_CHARA_IN_BLOCK = 0xB8;           // *1P CHARA and *2P CHARA, a byte (docs/fv2-match-flow.md)
+// THE ENDING, for the Dreamcast's played in its place (src/host/fv2_dc_ending.h). Read on the fv2 branch, where
+// the console's ENDING state was built (docs/fv2-dreamcast-ending.md there): mode 12 is ENDING_INT, 13
+// ENDING_DSP, and ENDING_DSP is one call to 0x0007249C, which reads ONE BYTE and jumps through a table of seven
+// (0x0002444C): two of the transition (0, 1), three of the replay (2, 3, 4), two of the final mask (5, 6).
+constexpr uint8_t FV2_MODE_ENDING_INT = 12;
+constexpr uint32_t FV2_ENDING_SUB = 0x0058FDB4;
+// AND THE THREE WORDS ITS WAY OUT TURNS ON (fv2_leave_ending): the page of the staff, 1 to 9 with a match each
+// and then the last two; the frame the page began at; and the frames counted since the board started.
+constexpr uint32_t FV2_ENDING_PAGE = 0x0058FDB5;
+constexpr uint32_t FV2_ENDING_BEGAN = 0x00580DA0;
+constexpr uint32_t FV2_FRAMES = 0x005819F8;
 constexpr uint16_t FV2_LIFE_PLAUSIBLE = 2000;          // a starting life above this is not a fighter's block
 // The game's OWN "no round clock" switch, and it is not a value to hold: fv2_game_FIGHT_DSP reads
 //     lis r3,0x0012 ; lwz r3,-4020(r3) ; rlwinm. r0,r3,31,0,0 ; bne <skip the whole countdown>
@@ -2200,6 +2212,41 @@ int Model3::fv2_players() const
 {
 	if (!is_fv2() || ram.size() <= FV2_PLAYERS) return -1;
 	return ram[FV2_PLAYERS ^ 3];
+}
+
+// THE WAY OUT OF THE ENDING, a step a frame, called before each until it says the game has left. (The fv2
+// branch's, as it is there: it was read and tried on Revision A only, so it is that release's alone.)
+//
+// Step 4 (0x00072958) comes after each match shown. Past page 9 it is what closes the replays: the fighters
+// stopped, the fog and the stage put back, the first of the last two pages drawn. Steps 5 and 6 (0x00072AA4,
+// 0x00072AF8) hold those pages 128 frames each, counted from FV2_ENDING_BEGAN, and step 6 starts the camera again
+// and moves the mode on, to NAME_INT. So: page 9 of step 4, then two pages whose time is already up.
+//
+// The rest is the game's: NAME_INT looks at the records, and either lets a name be entered or asks for GAME OVER.
+// True once the mode has moved on, which is before NAME_INT has run.
+bool Model3::fv2_leave_ending()
+{
+	if (set != "fvipers2" || ram.size() <= FV2_MODE_REQUEST) return true;
+	const uint8_t asked = ram[FV2_MODE_REQUEST ^ 3];
+	if (asked != FV2_MODE_ENDING_INT && asked != FV2_MODE_ENDING_INT + 1) return true;
+	if (ram[FV2_ENDING_SUB ^ 3] < 5) {
+		ram[FV2_ENDING_SUB ^ 3] = 4;   // (written during ENDING_INT too, which puts both back to the start at its end)
+		ram[FV2_ENDING_PAGE ^ 3] = 9;
+	} else {
+		uint32_t now;
+		memcpy(&now, &ram[FV2_FRAMES], 4);   // (a word of the board's memory is one of the host's)
+		now -= 128;
+		memcpy(&ram[FV2_ENDING_BEGAN], &now, 4);
+	}
+	return false;
+}
+
+int Model3::fv2_chara(int player) const
+{
+	const uint32_t b = fv2_fighter(player);
+	if (!b || b + FV2_CHARA_IN_BLOCK >= ram.size()) return -1;
+	const int c = ram[(b + FV2_CHARA_IN_BLOCK) ^ 3];
+	return c < 16 ? c : -1;
 }
 
 // VS FINISH, the operator setting a decided two-player match is read against, in the WORKING copy -- the one

@@ -49,6 +49,8 @@ T(M_TRAINING_NOTE, "The round is standing still under this page. Back into it, o
 T(M_VERSUS_HELP, "Versus, the board's own: player 2 steps into player 1's game on the select screen, which the game calls INTRUDE. The row opens the match's own page -- the round's length, how many rounds, the hidden fighters -- and Start on that page begins it.")   // the main page's Versus row (Fighting Vipers 2 only)
 T(M_VS_NOTE, "The match is decided. Another with the same fighters, another arena, the select screen again, or back to the title screen.")   // under the end-of-match panel's four lines
 T(M_ARCADE_MODE_HELP, "Arcade, the game as its cabinet starts it: one player up the roster, and no byte of its own. The row lets the other three go and hands the game a press of Start, so the game that begins is in none of them.")   // the main page's Arcade row (Fighting Vipers 2 only)
+T(M_ENDING_HELP, "What a finished arcade ladder plays: the board's own ending, or the Dreamcast's -- seventy seconds of the disc's credits and illustrations, then the name entry or GAME OVER, which are the game's again.")   // the main page's ENDING row, under ARCADE (Fighting Vipers 2 only)
+T(M_ENDING_MISSING_HELP, "The Dreamcast's ending needs its pictures in assets/menu-console/ending-dreamcast, and they are not there (log.txt says which is missing), so the arcade's it is.")   // the same row, without the disc's pictures
 T(V_NOTE, "The match's own settings, then Start. They are the game's own bytes, the live copy its test menu writes.")   // the Versus page (Fighting Vipers 2 only)
 T(V_START_HELP, "Starts the versus: the menu closes, the game is handed a real press of Start, and one for player 2 thirty frames after the select screen appears. The two players then choose the arena.")
 T(V_TIME_HELP, "The round's length in seconds, which is the test menu's ROUND TIME VS: 20 to 60 by fives, as the cabinet offers it. It takes in the next match and goes back to the operator's own value when the port is started again.")
@@ -198,6 +200,7 @@ T(G_PC, "PC")
 T(G_ARCADE, "Arcade")
 T(G_RESET, "Reset game")
 T(G_RESET_HELP, "Restarts the game, like switching the arcade off and on. Rankings and settings are kept. (F3)")
+T(G_ENDING, "Ending")   // Game > Ending: ARCADE or DREAMCAST (Fighting Vipers 2 only)
 T(G_VERSION, "Version")
 T(G_VERSION_HELP, "Which Virtua Fighter 3 to play: the original (Revision D) or Team Battle, three fighters a side. Each keeps its own rankings and arcade settings. Switching restarts the game (it asks first).")
 T(G_SWITCH_Q, "Switch to {game}?")          // ({game}: a game's name, as "Virtua Fighter 3 Team Battle")

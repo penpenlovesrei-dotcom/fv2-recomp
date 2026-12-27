@@ -360,6 +360,8 @@ public:
 	int fv2_hold_stage(int scene);
 	int fv2_release_stage();
 	int fv2_players() const;           // 1 one player, 3 two: the match's branch point asks it first
+	bool fv2_leave_ending();           // once a frame: out of its ending, to the name entry or GAME OVER; true when it has left
+	int fv2_chara(int player) const;   // his character, 0 to 15 (docs/fv2-honey.md has the list), -1 for none
 	int fv2_vs_finish() const;         // the setting a decided versus is read against, in the working copy
 	bool fv2_set_vs_finish(int v);     // lent for the length of a way out; the player's own copy is untouched
 	// Two of its neighbours in the same GAME ASSIGNMENTS block, which the Versus page offers before the match:

@@ -127,6 +127,7 @@
 #include "links.h"
 #include "text.h"
 #include "chime.h"
+#include "fv2_dc_ending.h"
 #include "fv2_modes.h"
 #include "fv2_versus.h"
 #include "fv2_stages.h"
@@ -692,6 +693,7 @@ struct settings
 	std::string language = "auto";   // Game > Language: auto (the system's), or a language's code (tr::choice_key)
 	bool log = true;    // log.txt written (Game > Log file: read before the log's opened, so from the next start)
 	bool full_roster = true;   // Fighting Vipers 2's hidden fighters open (Game > Hidden fighters): this port's default, and what the package was made for
+	bool ending_dc = false;    // Fighting Vipers 2's ENDING: the Dreamcast's played in place of the board's (fv2_dc_ending.h); off is the arcade's
 	bool toonz = true;  // Display > Imai Toonz Portraits: the select screen's sixteen faces redrawn, on from the first start
 	bool tb_one = true; // Team Battle: a Start that begins a game held Down with it, the arcade's way into 1 vs 1 (false: 3 vs 3)
 	std::string game;   // the program played, its set's name ("vf3", "vf3tb"): Game > Version, when the zips hold both
@@ -815,6 +817,7 @@ struct settings
 		flag("team_battle_1v1", tb_one);
 		flag("log", log);
 		flag("full_roster", full_roster);
+		flag("ending_dreamcast", ending_dc);
 		flag("imai_toonz_portraits", toonz);
 		flag("wide_hud", wide_hud);
 		if (auto it = kv.find("language"); it != kv.end()) {   // (one this build doesn't know: auto)
@@ -885,6 +888,7 @@ struct settings
 		fprintf(f, "team_battle_1v1 = %d\n", int(tb_one));
 		if (!log) fprintf(f, "log = 0\n");
 		if (!full_roster) fprintf(f, "full_roster = 0\n");   // (on is the default: only the off is written)
+		if (ending_dc) fprintf(f, "ending_dreamcast = 1\n");   // (off, the arcade's, is the default: only the on is written)
 		if (!toonz) fprintf(f, "imai_toonz_portraits = 0\n");   // (the same)
 		if (!wide_hud) fprintf(f, "wide_hud = 0\n");         // (the same: on from the first start)
 		fprintf(f, "language = %s\n", language.c_str());
@@ -2568,6 +2572,26 @@ int main(int argc, char **argv)
 	// fv2_text.h). Both are read from assets/fv2/ the first time the row is chosen.
 	fv2_text fv2_font;
 	fv2_training fv2_train;
+	// THE DREAMCAST'S ENDING, played in the board's place when the ENDING row of the menu says DREAMCAST
+	// (fv2_dc_ending.h; the fv2 branch's, carried over the 2026-12-27). The board's ending is modes 12 and 13:
+	// the first frame the game is seen in it, the game is HELD (dc_hold, which stops it as the menu does) and the
+	// disc's seventy seconds are drawn and heard instead; then it is let go and walked out of its own ending, a
+	// step a frame (Model3::fv2_leave_ending), to the name entry or GAME OVER, which are the game's again. Its
+	// pictures are the disc's, in assets/menu-console/ending-dreamcast/: without them the row says ARCADE and
+	// cannot be moved. Revision A only, the release the way out was read on, and never online.
+	// VF3_ENDING_DC=1 plays it whatever the setting says (tests), VF3_ENDING_CHARA=id another character's,
+	// VF3_ENDING_FROM=s from that second.
+	fv2_dc_ending dc_ending;
+	if (board.set == "fvipers2") {
+		dc_ending.find(find_assets(), stderr);
+		dc_ending.want = cfg.ending_dc || getenv("VF3_ENDING_DC");
+	}
+	bool dc_hold = false;      // the game held while the disc's ending plays
+	bool dc_seen = false;      // this ending of the game's answered already
+	int dc_leaving = 0;        // the frames spent walking the game out of its ending (0: not doing so)
+	int dc_chara = -1;         // whose ending: the character of the player still in, read while the match runs
+	double dc_real = 0;        // (no sound device: the ending's sixtieths counted by the clock instead)
+	uint64_t dc_real_t = 0;
 	bool versus_panel_up = false;      // the panel is the menu's top page just now
 	int versus_panel_want = -1;        // the line chosen, acted on once the menu has closed
 	// AND THE TRAINING'S OWN PAGE, which Start puts up over a round being fought. It is kept apart from the
@@ -4024,6 +4048,14 @@ int main(int argc, char **argv)
 			SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
 			SDL_RenderFillRect(ren, &all);
 		} else versus_stages.render(ren, all, mid);
+		// THE DREAMCAST'S ENDING covers everything, the game held under it: black until its pictures are on the
+		// card, which is what the console shows while it reads (fv2_dc_ending.h)
+		if (dc_ending.on) {
+			SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+			SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+			SDL_RenderFillRect(ren, &all);
+			dc_ending.render(ren, all, mid);
+		}
 		if (filter) draw_filter(all);
 	};
 	auto read_window = [&](const std::string &path, const SDL_Rect *area = nullptr) {
@@ -4310,6 +4342,9 @@ int main(int argc, char **argv)
 		half = false;
 		menu.close();   // (back to the game, as VF1's and VF2's)
 		paused = pause_pending = false;
+		if (dc_ending.on) dc_ending.end(stderr);   // (the Dreamcast ending goes with the game it was played over)
+		dc_hold = dc_seen = false;
+		dc_leaving = 0;
 		SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
 		SDL_RenderClear(ren);
 		SDL_RenderPresent(ren);
@@ -4674,6 +4709,21 @@ int main(int argc, char **argv)
 			[&](int) { if (nvram_away) return; cfg.arcade = !cfg.arcade; g_pc_mode = !cfg.arcade; cfg_dirty = true; reset_game(); } });
 		p.items.push_back({ tr::G_RESET, tr::G_RESET_HELP,
 			{}, {}, [&] { reset_game(); } });
+		// WHICH ENDING A FINISHED ARCADE LADDER PLAYS (Fighting Vipers 2): the board's, or the Dreamcast's in its
+		// place (dc_ending, fv2_dc_ending.h), asked for the 2026-12-27. ARCADE and DREAMCAST are names, not
+		// translated. Without the disc's pictures it says ARCADE and has neither a step nor an act.
+		if (board.set == "fvipers2") {
+			auto ending_flip = [&] {
+				dc_ending.want = !dc_ending.want;
+				cfg.ending_dc = dc_ending.want;
+				cfg_dirty = true;
+				fprintf(stderr, "ENDING: %s\n", dc_ending.want ? "DREAMCAST" : "ARCADE");
+			};
+			p.items.push_back({ tr::G_ENDING, dc_ending.ready ? tr::M_ENDING_HELP : tr::M_ENDING_MISSING_HELP,
+				[&] { return std::string(dc_ending.want && dc_ending.ready ? "DREAMCAST" : "ARCADE"); },
+				dc_ending.ready ? std::function<void(int)>([ending_flip](int) { ending_flip(); }) : std::function<void(int)>(),
+				dc_ending.ready ? std::function<void()>(ending_flip) : std::function<void()>() });
+		}
 		if (programs.size() > 1) {   // (the zips hold both: Revision D and Team Battle)
 			// (Left, Right or Enter: the other version, asked first: the switch restarts the game)
 			auto ask = [&] {
@@ -5622,6 +5672,7 @@ int main(int argc, char **argv)
 		SDL_DestroyTexture(tex_above);
 		if (dural_tex) { SDL_DestroyTexture(dural_tex); dural_tex = nullptr; }   // (made again when next drawn)
 		if (tex_pano) { SDL_DestroyTexture(tex_pano); tex_pano = nullptr; pano_w = pano_h = 0; }   // (the free camera's sky: made again when next drawn)
+		if (device) dc_ending.textures_lost();   // (the Dreamcast ending's: sent again by its pump, from the pixels it keeps)
 		make_2d(tex_below, video::WW, video::HT);
 		SDL_SetTextureScaleMode(tex_below, cfg.smooth_bg ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
 		make_2d(tex_above, video::W);
@@ -6335,7 +6386,37 @@ int main(int argc, char **argv)
 		}
 		// And the stage page opened from the end-of-match panel stops it too: the game is standing one frame
 		// before the branch point that decides what a settled versus becomes (Fv2Versus::hold_game).
-		const bool stopped = !online.playing() && (paused || menu.is_open() || online.starting()
+		// THE DREAMCAST'S ENDING, a pass at a time while it plays: its pictures handed to the card a few at a time,
+		// its sound frames to the device as the queue drains (a sixtieth of a second each, the music mixed in, and
+		// they are its clock: fv2_dc_ending.h), and the game let go when its seventy seconds are over. Under the
+		// menu or a pause it stands still with everything else: the device is paused, so nothing drains.
+		if (dc_ending.on && !paused && !menu.is_open()) {
+			dc_ending.pump(ren, stderr);
+			constexpr int CHUNK = SOUND_RATE / fv2_dc_ending::HZ;   // (735 stereo samples)
+			const float gain = float(cfg.volume) / 100.0f * float(cfg.music) / 100.0f;
+			static std::vector<int16_t> chunk;
+			auto one = [&] { chunk.assign(size_t(CHUNK) * 2, 0); dc_ending.sound_frame(chunk, gain, double(fv2_dc_ending::HZ)); };
+			if (audio && !hidden) {
+				while (SDL_GetAudioStreamQueued(audio) < int(frame_bytes * QUEUED)) {
+					one();
+					SDL_PutAudioStreamData(audio, chunk.data(), int(chunk.size() * sizeof(int16_t)));
+				}
+			} else {   // (no device: by the clock)
+				const uint64_t t = SDL_GetTicksNS();
+				if (dc_real_t) dc_real += double(t - dc_real_t) / 1e9 * fv2_dc_ending::HZ;
+				dc_real_t = t;
+				for (; dc_real >= 1; dc_real -= 1) one();
+			}
+			dc_ending.set_between(0.0, double(fv2_dc_ending::HZ), false);
+			if (dc_ending.over()) {
+				dc_ending.end(stderr);
+				dc_hold = false;
+				dc_leaving = 1;
+				dc_real = 0; dc_real_t = 0;
+				fprintf(stderr, "the Dreamcast ending is over: the game let go, and walked out of its own\n");
+			}
+		} else dc_real_t = 0;
+		const bool stopped = !online.playing() && (paused || menu.is_open() || online.starting() || dc_hold
 		                                           || (versus_stages.shown && fv2_versus.hold_game()));
 		const bool ff = !stopped && !online.playing() && SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB];
 		int due = 0;
@@ -6631,6 +6712,35 @@ int main(int argc, char **argv)
 			// Versus: the same rule and the same reason -- every lever it pulls is a byte of the running game,
 			// and the two sides of an online match play the same game (fv2_versus.h).
 			fv2_versus.step(board, online.phase() == Online::Phase::off);
+			// THE DREAMCAST'S ENDING (dc_ending, above): whose it would be, read while the match runs, since the
+			// ending's own code is free to reuse the fighters' blocks; the first frame the game is in its own,
+			// the game held and the disc's played; and once that is over, the game's way out, a step a frame
+			// until the mode has moved on. Between two frames, as every byte this loop writes is.
+			if (board.set == "fvipers2" && online.phase() == Online::Phase::off) {
+				const int m = board.fv2_mode();
+				if (m == 6 || m == 7)
+					if (const int c = board.fv2_chara(board.fv2_players() == 2 ? 2 : 1); c >= 0) dc_chara = c;
+				if (dc_leaving) {
+					const bool left = board.fv2_leave_ending();
+					if (left || ++dc_leaving > 300) {
+						fprintf(stderr, "the console's ending: the game %s its own after %d frames\n", left ? "left" : "did not leave", dc_leaving);
+						dc_leaving = 0;
+					}
+				} else if (m == 12 || m == 13) {
+					if (!dc_seen) {
+						dc_seen = true;
+						const bool dc = dc_ending.want && dc_ending.ready;
+						fprintf(stderr, "the console's ending: the game's begins (mode %d) -- %s\n", m, dc ? "DREAMCAST" : "ARCADE");
+						if (dc) {
+							dc_hold = true;
+							for (uint8_t b : { uint8_t(0xA0), uint8_t(0x00), uint8_t(0x01) }) board.midi.push_back(b);   // (the game's music stopped)
+							int who = dc_chara >= 0 ? dc_chara : board.fv2_chara(1);
+							if (const char *e = getenv("VF3_ENDING_CHARA")) who = atoi(e);
+							dc_ending.begin(who, getenv("VF3_ENDING_FROM") ? atof(getenv("VF3_ENDING_FROM")) : 0.0, stderr);
+						}
+					}
+				} else dc_seen = false;
+			}
 			// VF3_FV2_TRACE=1: the game's own state machine, printed WHENEVER IT CHANGES and not once a frame.
 			// Everything the versus and its way out are built on is in one line -- the mode and sub-state, what
 			// has been asked for, the scene index, the screen counter, the task register, and the three
@@ -6708,12 +6818,12 @@ int main(int argc, char **argv)
 			case hotkey::none: break;
 			}
 			if (left_test && g_pc_mode) { reset_game(); break; }
-			if (menu.is_open() || pause_pending) break;
+			if (menu.is_open() || pause_pending || dc_hold) break;   // (the Dreamcast ending: not one frame more of the game's)
 		}
 		// The next frame's first half, when it's due within half a frame: smooth motion's pictures then each hold half
 		// a frame's work at most (the pictures go between the last two frames finished: this one isn't yet)
 		static const bool no_halves = getenv("VF3_NO_HALVES") != nullptr;   // (tests: whole frames, as before)
-		if (!half && !pause_pending && !no_halves && rec.dir.empty() && running && !stopped && !ff && cfg.smooth && (due == 0 || emu_threaded) && !menu.is_open() && first_shown &&
+		if (!half && !pause_pending && !dc_hold && !no_halves && rec.dir.empty() && running && !stopped && !ff && cfg.smooth && (due == 0 || emu_threaded) && !menu.is_open() && first_shown &&
 			online.phase() == Online::Phase::off && !match_on && !nvram_away &&   // (online: whole frames, each through the session; none as one ends)
 			frame_clock - double(frames_run) >= 0.5) {
 			const uint64_t th = SDL_GetTicksNS();
@@ -6770,6 +6880,7 @@ int main(int argc, char **argv)
 		const bool rec_wait = !rec.dir.empty() && !rec.on && first_shown;
 		const bool draw = no_pictures || rec_wait ? first_shown ? (pass % 120 == 0) : true
 		                              : rec.on || !first_shown || (fc.on && (every_refresh || smooth_budget >= 1)) ||   // (the free camera: moving, paused too)
+		                                (dc_ending.on && (every_refresh || smooth_budget >= 1)) ||   // (the Dreamcast ending: it moves with the game held)
 		                                (smooth && !stopped && !unseen ? smooth_budget >= 1 || every_refresh   // (a new frame's in the in-between pictures: the limit holds)
 		                                                               : new_frame && (!capped_low || smooth_budget >= 1 || stopped));
 		// (tests: the free camera hooks' clock, and the path's events and this picture's time on it: between two frames
@@ -7044,6 +7155,7 @@ int main(int argc, char **argv)
 		g_where = "presenting";
 		SDL_RenderPresent(ren);
 		g_where = "presented";
+		if (dc_ending.on) dc_ending.shown(SDL_GetTicksNS(), screen_hz);   // (the ending's own count of its pictures: the log's line at its end)
 		{   // the governor's count of refreshes missed (above)
 			static uint64_t last_present = 0;
 			const uint64_t now_p = SDL_GetTicksNS();
