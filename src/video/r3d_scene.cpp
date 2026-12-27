@@ -502,7 +502,12 @@ void SceneBuilder::draw_model(uint32_t addr)
 			h += 7 + (((h[0] & 0x40) ? 4 : 3) - shared_count[h[0] & 0xF]) * 4;
 		}
 	}
-	if (!dynamic) {
+	if (decor_reading) {
+		// The training stage's own memory (decor_test.cpp), read once: its polygon RAM addresses, from 0x60000, are also
+		// the custom fighter's body in the board's (fv2_custom_fighter.cpp), so neither cache is read or fed here --
+		// keyed by address only, they would hand one the other's meshes
+		m.meshes = parse(data, dynamic);
+	} else if (!dynamic) {
 		auto it = rom_cache.find(addr);
 		if (it != rom_cache.end()) {
 			m.meshes = it->second;
@@ -546,7 +551,7 @@ void SceneBuilder::draw_model(uint32_t addr)
 	} else {
 		m.meshes = parse(data, true);
 	}
-	if (addr >= shiny_from && addr < shiny_to)
+	if (addr >= shiny_from && addr < shiny_to && !decor_reading)   // (his body's addresses, not the stage's same ones)
 		m.meshes = reflected(*m.meshes, cur);
 	// (the marker under the notice: parsed as ever, the vertices it leaves for the next model kept, then left out;
 	// only as known, one untextured triangle)

@@ -414,7 +414,7 @@ def record(fv2, rooms, changes, roles):
         if x is not None: places[k][0], places[k][2] = x, z
         places[k][3] = radius
     w[:12] = [models] * 4 + [models + 4 * SHADOWS] * 8
-    w[13], w[14] = either, pair                          # (the hands by side and armour, the heads by armour)
+    w[13], w[14] = either, either                        # (the hands by side and armour; the heads by armour, then the same three levels)
     w[16] = rooms.put(struct.pack(">122H", *roles))
     w[17] = rooms.put(b"".join(struct.pack(">4f2H", *p) for p in places))
     w[25], w[26] = w[25] & 0xFFFFFF00 | SETS[0], SETS[1] << 16 | w[26] & 0xFFFF
