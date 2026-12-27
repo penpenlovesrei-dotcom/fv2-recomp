@@ -2528,8 +2528,14 @@ int main(int argc, char **argv)
 	std::vector<uint8_t> sega_portraits;
 	if (m3::is_fv2(board.profile)) {
 		std::error_code ec;
-		std::string pack = data + "/texture_replacement";
-		if (!std::filesystem::is_directory(pack, ec)) pack = data + "/texture_remplacement";
+		// (in the data folder first; else beside the program's assets, where the package keeps it. A data folder
+		// of its own -- VF3_DATA, as the training stage's launcher sets -- holds settings and saves, not the pack,
+		// and Kuhn lost his two colours with it: 2026-12-27)
+		std::string pack;
+		for (const std::string &root : { data, find_assets() + "/.." })
+			for (const char *name : { "/texture_replacement", "/texture_remplacement" })
+				if (pack.empty() && std::filesystem::is_directory(root + name, ec)) pack = root + name;
+		if (pack.empty()) pack = data + "/texture_replacement";   // (none anywhere: the log names where it looked first)
 		for (const char *skin : Game::KUHN_SKIN) video::hd3d().want_variant(skin);
 		std::string report;
 		if (!video::hd3d().load(pack, report, false))
