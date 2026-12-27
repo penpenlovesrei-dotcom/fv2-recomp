@@ -1865,7 +1865,11 @@ void Model3::step_test_stage()
 	TestStage &t = test_stage;
 	t.seed = t.seed * 1103515245u + 12345u;
 	const float r = float((t.seed >> 16) & 0x7FFF) / 32768.0f;
-	t.laser = r < 0.5f ? 0.0f : r;
+	// La Dreamcast pose `r < 0.5 ? 0 : r` tel quel : les lasers disparaissent une image sur deux, ce qui clignote a
+	// l'ecran d'un PC. Choix du portage, pas de la Dreamcast : le meme tirage, ramene entre 0,65 et 1 (0,65 la ou la
+	// Dreamcast eteint), et lisse a 15 % par image, pour une lueur qui ondule sans clignoter.
+	const float target = r < 0.5f ? 0.65f : 0.65f + (r - 0.5f) * 0.7f;
+	t.laser = t.laser > 0 ? t.laser + (target - t.laser) * 0.15f : target;
 	t.angle = uint16_t(t.angle + 46);
 	if (++t.height > 500) t.height = 0;
 }

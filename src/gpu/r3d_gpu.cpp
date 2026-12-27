@@ -325,6 +325,7 @@ bool R3dGpu::render(const video::Scene &scene, const video::Raster &prep, const 
 		if (m.injected && inj_pages) o.page = 2 + video::hd3d().page_count();   // (the stage read from disk: its own page, after the pack's)
 		o.wrap = m.wrap_u | (m.wrap_v << 2);
 		o.levels = m.textured ? std::floor(std::log2(float(std::min(m.width, m.height)))) - 1.0f : 0.0f;
+		if (m.injected) o.levels = 0;   // (the Dreamcast's TEST textures are VQ without mipmaps: it samples level 0 at every distance)
 		o.shininess = m.shininess; o.spec_value = m.specular_value; o.fog_intensity = m.fog_intensity;
 		o.vp = uint32_t(d.vp - scene.viewports.data());
 		o.flip = m.flip; o.flip_x = (m.flip_x + tox) & 2047; o.flip_y = (m.flip_y + toy) & 2047;

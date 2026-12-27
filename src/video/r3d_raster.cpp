@@ -636,6 +636,7 @@ void Raster::draw_tri(const Tri &T, int layer, int band0, int band1)
 	smp_flip.bx = (mesh.flip_x + tx) & 2047;
 	smp_flip.by = (mesh.flip_y + ty) & 2047;
 	float num_levels = mesh.textured ? std::floor(std::log2(float(std::min(mesh.width, mesh.height)))) - 1.0f : 0.0f;
+	if (mesh.injected) num_levels = 0;   // (the Dreamcast's TEST textures are VQ without mipmaps: it samples level 0 at every distance)
 	// The texture pack's replacement for this mesh's texture, where there is one (resolve_hd): another page,
 	// place, size and format, and that is all the rasteriser needs to know about it. Level 0 only -- a pack's
 	// images have no mipmaps -- and no flipbook cross-fade, the GPU renderer's per-mesh record having one page

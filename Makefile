@@ -64,7 +64,7 @@ HOST = src/host/main.cpp src/host/menu.cpp src/host/online.cpp src/host/i18n.cpp
 
 CORE = src/ppc/ppc.cpp src/machine/model3.cpp src/machine/dural.cpp src/machine/romset.cpp src/machine/fv2_portraits.cpp src/machine/profile.cpp src/host/input_script.cpp \
 	src/rec/ppc_rec.cpp src/rec/vf3_map.cpp src/rec/vf3tb_map.cpp src/rec/fv2_map.cpp src/rec/fv2o_map.cpp src/video/tilegen.cpp src/video/hud_names.cpp src/video/dural_cell.cpp src/video/r3d_scene.cpp src/video/r3d_inject.cpp src/video/decor_test.cpp src/video/r3d_raster.cpp src/video/tex3d_hd.cpp src/video/fv2_kuhn_name.cpp src/video/fv2_bm_name.cpp src/video/fv2_hud_name.cpp \
-	src/sound/soundboard.cpp src/sound/scsp.cpp src/sound/scspdsp.cpp src/core/mame_shim.cpp \
+	src/sound/soundboard.cpp src/sound/adx.cpp src/sound/scsp.cpp src/sound/scspdsp.cpp src/core/mame_shim.cpp \
 	third_party/mame/m68000/m68000.cpp third_party/mame/m68000/m68000-decode.cpp \
 	third_party/mame/m68000/m68000-sdf.cpp third_party/mame/m68000/m68000-sdp.cpp \
 	third_party/mame/315-5881/crypt_315_5881.cpp \

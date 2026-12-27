@@ -5,7 +5,7 @@ Ce qui a été lu dans le programme Dreamcast et dans celui de la borne, et comm
 **État : compilé et vu à l'écran le 2026-12-27**, sur `fv2-yakuza-stable33` (`4628edf`), branche `decor-training-dreamcast`.
 Un combat à un joueur scripté (`vf3run --rec`, `VF3_STAGE=0`, `VF3_SCENE=<donnees>`) passe les manches 1, 2 et 3 sur deux
 adversaires : le décor est construit (« 40 modèles construits, 0 sans rôle, 40 attendus ») et le ring reste droit à chaque
-manche. Les images ont été comparées à la seule capture Dreamcast du décor (`4-etats-flycast/Fighting_Vipers_2_1.png`) ;
+manche. Puis joué dans `fv2.exe` : décor, musique de la piste 24, lasers adoucis, textures nettes au loin. Les images ont été comparées à la seule capture Dreamcast du décor (`4-etats-flycast/Fighting_Vipers_2_1.png`) ;
 `capture_test_arcade.png` n'est pas une référence : elle ne montre que l'écran SEGA du démarrage.
 
 - Dreamcast : `1ST_READ.BIN`, SH-4, chargé en `0x8C010000`. Les adresses `0x8C…` sont les siennes.
@@ -101,6 +101,12 @@ Une paroi cassée n'est plus dessinée. Un coin ne disparaît que si **ses deux*
 
 Le convertisseur range les quarts dans l'autre sens : `i = (4 − q) % 4`.
 
+**Textures : niveau 0 à toute distance.** Les sept textures de l'entrée sont en VQ **sans mipmaps** (6144 octets pour
+une 128×128 : 2048 de livre de codes et 128·128/4 d'indices ; la forme mipmappée en demanderait 7509). Le PowerVR2
+échantillonne donc toujours la texture pleine. Le convertisseur fabrique des niveaux réduits pour la planche Real3D ; le
+portage ne les lit pas pour un maillage injecté (`Mesh::injected` → aucun niveau, dans `r3d_raster.cpp` comme dans
+`r3d_gpu.cpp`). Sans cela, le décor qui défile devenait flou au loin.
+
 **Brouillard : aucun.** Tous les mots TSP de l'entrée ont leurs bits 22-23 à 2, « sans brouillard ». L'ancien portage en
 mettait un (`0x101010`, densité 0,05, réglée à l'œil) ; il est retiré.
 
@@ -109,8 +115,11 @@ mettait un (`0x101010`, densité 0,05, réglée à l'œil) ; il est retiré.
 Dans l'ordre du code :
 
 1. `[0x8C110FD0] = [0x8C1E6354] & 1` : la parité de la manche. Équivalent borne : `0x00581456`.
-2. Hors pause, `r` = hasard entre 0 et 1 (`0x8C0B8640`), ramené à 0 s'il est sous 0,5, puis posé comme transparence de
-   l'objet 2. **C'est le scintillement des lasers.**
+2. Hors pause, `r` = hasard entre 0 et 1 (`0x8C0B8640`), ramené à 0 s'il est sous 0,5, puis passé à `0x8C048822`, qui
+   parcourt l'objet 2 et ses enfants et appelle `0x8C0BD170` sur chaque modèle. **C'est le scintillement des lasers.**
+   `0x8C0BD170` range `r` en `+0x44` du modèle (son alpha) et, s'il est sous 1, le passe en translucide : bit
+   `0x02000000` du mot `+0x18`, mélange `0x80000000 | 0x14000000 | 0xC0 | 0x00100000` dans le mot `+0x20`. À 0, les
+   lasers sont donc **invisibles** cette image-là, une image sur deux en moyenne. Le portage adoucit (§ 6).
 3. La matrice :
    - manche paire : `M · Rz(0x38E4) · Ry([0x8C288528]) · T(0, +h, 0) · S(0,5, 1, 0,5)` ;
    - manche impaire : `M · T(0, −h, 0)`.
@@ -140,6 +149,38 @@ Les fonctions de matrice post-multiplient toutes :
 
 **Ce que les analyses précédentes n'avaient pas** : l'échelle (0,5, 1, 0,5) des manches paires, les copies au-delà de
 ±2500, leurs couleurs, et le scintillement des lasers.
+
+## 3 bis. La musique : piste 24 de `ADX_DAT.AFS`
+
+La fiche Dreamcast de TEST porte en quatrième place de sa liste de sons `0x001800F0` : genre `0xF0` (la musique,
+aiguillée par `0x8C047C9E` vers `0x8C0479E8`, qui lit la partition 4, `ADX_DAT.AFS`), indice 24. La borne a `0` à cette
+place : **elle ne joue rien sur TEST**.
+
+L'entrée 24 (26 entrées dans l'archive, offset `0x5F74800`, 11 968 512 octets) est un ADX standard :
+
+| champ | valeur |
+|---|---|
+| encodage, trame, bits, canaux | 3, 18 octets, 4, 2 |
+| fréquence, échantillons | 44 100 Hz, 10 636 654 (241,2 s) |
+| passe-haut | 500 Hz |
+| version | 3, boucle active |
+| boucle | échantillon 2 111 360 (octet 2 375 680) à 10 435 112 |
+| données | à 400 (`(c)CRI` en 394) |
+
+Le portage la lit dans `<VF3_SCENE>/musique.adx` (`tools/adx_decor_test.py <ADX_DAT.AFS> <dossier>` l'en extrait ;
+`ADX_DAT.AFS` se sort du `.cdi` par `cdi.py` des notes de recherche). `src/sound/adx.{h,cpp}` la décode entière au
+démarrage, jusqu'à la fin de boucle, avec le prédicteur de CRI (coefficients tirés du passe-haut et de la fréquence, en
+4.12 ; échelle de trame prise telle quelle, historique avant écrêtage, comme le décodeur du portage de Street Fighter III).
+`main.cpp` la mêle à la sortie de la carte son dans `snd_run` tant que la fiche chargée est TEST **et** que la tâche de la
+borne vaut `0x2A` (combat), depuis le début à chaque combat, avec un fondu de 0,2 s à l'arrêt. Elle suit le volume
+musique du portage.
+
+**Niveau** (`STAGE_MUSIC_LEVEL` = 0,305) : par sonie (BS.1770, à portes), six musiques de décor de la banque du paquet
+Yakuza à `BANK_LEVEL`, c'est-à-dire au niveau de la carte, font −21,8 LUFS en moyenne ; la piste 24 entière, décodée,
+−11,5 LUFS. Ses 20 premières secondes sont une introduction calme : mesurée sur elles seules, elle ressortait 2,8 fois trop
+forte.
+
+**Donnée du disque du joueur** : `musique.adx` n'est ni dans le dépôt ni publié.
 
 ## 4. La destruction du ring
 
@@ -236,7 +277,9 @@ même nombre de références dans les deux programmes.
 | `src/video/r3d_raster.{h,cpp}`, `src/gpu/r3d_gpu.{h,cpp}` | la planche du décor : une page de plus, après celles du pack HD. **Aucun shader touché** |
 | `src/machine/model3.{h,cpp}` | `force_stage` (le code), `fv2_fill_test_stage` (la fiche), `fv2_test_stage`, `fv2_broken_walls`, `step_test_stage` |
 | `src/host/fv2_versus.h` | TRAINING se joue sur TEST quand le décor est là |
-| `src/host/main.cpp`, `tools/vf3run.cpp` | `VF3_STAGE` |
+| `src/host/main.cpp`, `tools/vf3run.cpp` | `VF3_STAGE` ; dans `main.cpp`, la musique du décor mêlée dans `snd_run` |
+| `src/sound/adx.{h,cpp}` | nouveau : décodeur ADX et lecture en boucle (§ 3 bis) |
+| `tools/adx_decor_test.py` | nouveau : extrait la piste 24 de `ADX_DAT.AFS` en `musique.adx` |
 | `tools/roles_decor_test.py` | nouveau : écrit `roles.txt` et `corps.txt`, et vérifie chaque rôle contre la géométrie |
 
 Choix qui ne viennent pas d'un binaire :
@@ -245,13 +288,16 @@ Choix qui ne viennent pas d'un binaire :
 - **Présence à l'écran** : le décor n'est ajouté que si la fiche chargée est TEST **et** que la borne dessine son sol de
   remplissage (carré de 12 unités, modèle `0x860542`), ou que le mode est 6 ou 7. Ce sol est retiré.
 - **Caméra** : la matrice racine du viewport qui porte le plus de modèles.
-- Le hasard des lasers est propre au portage : celui du jeu n'est pas consommé.
+- **Lasers** : le hasard est propre au portage (celui du jeu n'est pas consommé). Le tirage de la Dreamcast,
+  `r < 0,5 ? 0 : r`, clignotait sur un écran de PC ; le portage le ramène entre 0,65 (là où la Dreamcast éteint) et 1
+  (`0,65 + (r − 0,5) · 0,7`), et s'en approche de 15 % par image (`step_test_stage`).
+- **Niveau de la musique** : mesuré, pas lu (§ 3 bis).
 
 Le journal est `injection.log`, dans le dossier de la scène. Il note chaque changement : manche, parois, morceaux.
 
 ## 7. Ce qui n'est pas fait
 
-- **Le jeu complet avec fenêtre** : seul `vf3run` (rendu logiciel) a été regardé ; `fv2.exe` est construit mais n'a pas été lancé sur le décor.
+- **La destruction des parois** n'a pas été vue à l'écran : aucune n'a cassé pendant les essais.
 - **Le menu d'entraînement de la Dreamcast** n'est pas porté. La borne n'a pas ce mode ; c'est la ligne TRAINING du portage
   qui mène au décor, avec ses propres réglages.
 - **La première version** n'a été vérifiée que dans son programme, comme la Révision A : jamais lancée avec ce décor.

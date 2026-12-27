@@ -145,6 +145,7 @@
 // The Yakuza package's own sound, which stands in for the whole sound board when the game is played from
 // that package: it takes the same MIDI and gives the same samples (yakuza/src/sound/fv2_cri.h).
 #include "fv2_cri.h"
+#include "../sound/adx.h"
 #include "../sound/coin_sound.h"
 #include "../video/tilegen.h"
 #include "../video/tile_worker.h"
@@ -234,6 +235,11 @@ constexpr float LEVEL = 4.0f;                 // --volume 100: the board's outpu
 // seconds against loudest three seconds: the board as the player hears it -20.9 dBFS, the bank -10.3,
 // so the bank was 10.7 dB louder than the same game played the other way. This brings them together.
 constexpr float BANK_LEVEL = 0.29f;
+// The Dreamcast's training stage music (src/sound/adx.h) against the board's music, by loudness (BS.1770, gated):
+// six stage tracks of the package's bank at BANK_LEVEL, which is the board's level, average -21.8 LUFS; track 24
+// whole, as decoded, -11.5 LUFS. Its first 20 seconds are a quiet intro: measured on them alone it came out 2.8 times
+// too loud, which is what "too loud" was.
+constexpr float STAGE_MUSIC_LEVEL = 0.305f;
 constexpr int MAX_SCALE = 6;
 
 std::string find_assets()
@@ -1209,7 +1215,18 @@ struct Game
 	fv2cri::Sound cri;
 	bool cri_on = false;
 	void snd_midi(uint8_t b) { if (cri_on) cri.midi_in(b); else sound.midi_in(b); }
-	void snd_run(double seconds, std::vector<int16_t> &out) { if (cri_on) cri.run(seconds, out); else sound.run(seconds, out); }
+	void snd_run(double seconds, std::vector<int16_t> &out)
+	{
+		const size_t from = out.size();
+		if (cri_on) cri.run(seconds, out); else sound.run(seconds, out);
+		// The Dreamcast's music for its training stage, over the board's (which has none for TEST): while the stage
+		// loaded is TEST and a fight is on (task 0x2A), from its start at each fight (src/sound/adx.h)
+		if (stage_music.loaded())
+			stage_music.mix(out, from, stage_music_gain.load() * stage_music_vol.load(),
+				board.fv2_test_stage() && board.fv2_task_state() == 0x2A);
+	}
+	AdxMusic stage_music;
+	std::atomic<float> stage_music_gain { STAGE_MUSIC_LEVEL }, stage_music_vol { 1.0f };
 	void snd_reset() { if (cri_on) cri.reset(); else sound.reset(); }
 	// THE VOLUME, and the two sources do not take the same number. LEVEL is the arcade board's own
 	// 12 dB: its two SCSPs peak well under full scale, and the board limits the loudest moments. The
@@ -1218,8 +1235,8 @@ struct Game
 	// takes BANK_LEVEL instead, which is measured against the board over the same game. Handed the
 	// board's 12 dB it was both four times too loud and clipped on a third of its samples, which is what
 	// "very loud, and it crackles" was.
-	void snd_gain(double v) { cri.gain = BANK_LEVEL * v; sound.gain = LEVEL * v; }
-	void snd_volumes(float music, float effects) { cri.set_volumes(music, effects); sound.set_volumes(music, effects); }
+	void snd_gain(double v) { cri.gain = BANK_LEVEL * v; sound.gain = LEVEL * v; stage_music_gain = float(STAGE_MUSIC_LEVEL * v); }
+	void snd_volumes(float music, float effects) { cri.set_volumes(music, effects); sound.set_volumes(music, effects); stage_music_vol = music; }
 	video::TileGen tiles;
 	// the tile lines drawn on a thread of their own as the game reaches each (their registers copied): half a
 	// fight frame's time on the game's own thread before (2.8 of 5.5 ms; a Steam Deck's ~4-5 of 11)
@@ -1286,6 +1303,16 @@ struct Game
 				fprintf(stderr, "the sound from the package's own bank, %s\n", beside.string().c_str());
 			} else {
 				fprintf(stderr, "no sound board in the package and no bank beside the archive (%s): silent\n", why.c_str());
+			}
+		}
+		// The training stage's music, when the stage read from disk brings it: musique.adx in VF3_SCENE's folder
+		// (tools/adx_decor_test.py extracts it from the player's disc; src/sound/adx.h)
+		if (const char *scene = getenv("VF3_SCENE"); scene && *scene && board.is_fv2()) {
+			const std::filesystem::path adx = std::filesystem::path(scene) / "musique.adx";
+			std::string why;
+			if (std::filesystem::exists(adx)) {
+				if (stage_music.load(adx.string(), why)) fprintf(stderr, "the training stage's music, %s\n", adx.string().c_str());
+				else fprintf(stderr, "the training stage's music not read (%s): %s\n", adx.string().c_str(), why.c_str());
 			}
 		}
 		// the music/effects split reads Virtua Fighter 3's sound driver, and the DSP's MADRS mirror is the game's
