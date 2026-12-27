@@ -138,7 +138,6 @@
 #include "../video/fv2_kuhn_name.h"
 #include "../video/fv2_bm_name.h"
 #include "../video/fv2_hud_name.h"
-#include "../video/fv2_custom_cell.h"
 #include "flags.h"
 #include "../machine/fv2_portraits.h"
 #include "../machine/model3.h"
@@ -2109,8 +2108,7 @@ struct Game
 		// gets his gold plate, and Kuhn's blue and black, which get one of Sega's two (fv2_hud_name.h). The
 		// wheel's place is passed in because no byte of the game holds it.
 		video::fv2_hud_name(board, above, kuhn_cycle, hud_art);
-		// And the custom fighter's face, and the added one's, on the cells the game has none for (fv2_custom_cell.h)
-		video::fv2_custom_cell(board, above, 1);
+		// (no face for the custom fighter nor the added one on the select screen: their cells, left of the first, stay bare)
 		view.newest ^= 1;
 		view.scene[view.newest] = scene[newest];
 		view.have_prev = have_prev;

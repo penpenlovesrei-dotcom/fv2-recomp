@@ -34,7 +34,6 @@
 #include "../src/video/r3d_inject.h"
 #include "../src/video/hud_names.h"
 #include "../src/video/dural_cell.h"
-#include "../src/video/fv2_custom_cell.h"
 #include "../src/sound/soundboard.h"
 #include <chrono>
 #include <cstdio>
@@ -1090,7 +1089,6 @@ int main(int argc, char **argv)
 					static video::DuralPicture dural_pic;
 					video::dural_cell(board, tiles, above, dural_pic);
 				}
-				video::fv2_custom_cell(board, above, 1);   // (the custom fighter's face and the added one's, as the host draws them)
 				if (getenv("VF3_VP")) {
 					for (int x : { 0, video::W - 3 }) {
 						int a = 0, b = 0;

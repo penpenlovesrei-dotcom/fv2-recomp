@@ -31,7 +31,7 @@ The disc is the player's own (Saturn, Japan, Rev A), the ROM his own set. The fo
 | `logo.png` | 256x256 | the emblem. A pixel shows or it doesn't |
 | `nom-selection.png` | 224x64 | his name on the select screen, and before a fight. 200 colours; a pixel shows or it doesn't |
 | `nom-combat.png` | 80x16 | his name under his energy bar. 55 colours; the same |
-| `portrait.png` | any, 1024x1024 at most | his face on the select screen, shown 9 wide for 13 high |
+| `portrait.png` | any, 1024x1024 at most | a face for the select screen, kept in the file but not drawn (docs/fv2-custom-fighter.md, His portrait) |
 | `image-fin.png` | 4 wide for 3 high, 2048x1536 at most | the last picture of the ending he wins. Without it, the ending is the game's |
 
 A face is seen from the side its normals point to, whatever the order of its corners.

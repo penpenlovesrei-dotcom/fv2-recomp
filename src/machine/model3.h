@@ -288,7 +288,7 @@ public:
 		struct Face { int w = 0, h = 0; std::vector<uint32_t> px; };   // 0xAABBGGRR
 		std::vector<Change> changes;
 		std::vector<Copy> copies;
-		Face face, ending;   // (the select screen's: video/fv2_custom_cell.h; the ending's last picture, or none)
+		Face face, ending;   // (a face for the select screen, which is not drawn; the ending's last picture, or none)
 		std::vector<std::vector<uint8_t>> samples;   // signed 8-bit; the game asks for one with A0 7F <number>
 		uint32_t rate = 0, crc = 0;
 		bool refused = false, in_rom = false, copied = false;

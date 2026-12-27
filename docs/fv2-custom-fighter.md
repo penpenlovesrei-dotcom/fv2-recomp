@@ -92,10 +92,9 @@ it from the game's memory, once its sum is the one expected.
 
 ## His portrait
 
-The game's row of eleven faces goes from one side of the picture to the other, and the cells past it have none. His is
-drawn by the port (`fv2_custom_cell.cpp`) in the middle, over the row, the size of the others: dim, and when a player's
-cursor is on him, lit, with that player's bars, yellow or cyan. As with B.M.'s name, only the picture has it, not the
-board: save states and online play don't see it.
+The game's row of eleven faces goes from one side of the picture to the other, and the cells past it have none. No face
+is drawn for him, nor for Kumachan (2026-12-27: not wanted): their cells, left of the first, show only the fighter and
+his name. The file still holds a portrait, which nothing draws.
 
 
 ## His ending
