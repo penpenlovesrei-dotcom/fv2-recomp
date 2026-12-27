@@ -152,6 +152,7 @@ void SceneBuilder::build(const m3::Model3 &board, Scene &scene)
 	if (dyn_cache.size() > 20000)
 		dyn_cache.clear();
 	viewport(0x800000, scene, 0);
+	decor_test(board, scene);   // (Fighting Vipers 2's training stage, from VF3_SCENE's folder: decor_test.cpp)
 	// VF3_TRANS_AUDIT=1: every translucent mesh in the scene, with where it came from and how big it is in the
 	// camera's space, for finding the one that covers the picture (debugging)
 	if (getenv("VF3_TRANS_AUDIT")) {
@@ -645,7 +646,7 @@ Meshes SceneBuilder::parse(const uint32_t *src, bool dynamic)
 	const bool in_poly_ram = src >= poly && src < end_lo;
 	const uint32_t *limit = in_poly_ram ? end_lo : end_rom;
 	uint32_t first[7];
-	const bool stray = in_poly_ram && stray_texture_place(src, limit, first);
+	const bool stray = in_poly_ram && !decor_reading && stray_texture_place(src, limit, first);
 	for (int guard = 0; guard < 200000; guard++) {
 		if (src + 7 > limit || src[6] == 0)
 			break;

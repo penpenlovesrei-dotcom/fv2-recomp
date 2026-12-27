@@ -150,6 +150,7 @@
 #include "../video/tile_worker.h"
 #include "../video/sky_lead.h"
 #include "../video/r3d_scene.h"
+#include "../video/r3d_inject.h"
 #include "../video/r3d_raster.h"
 #include "../video/parallel.h"
 #include "png.h"
@@ -1382,6 +1383,18 @@ struct Game
 		fprintf(stderr, "the hidden fighters: the patch %s after the boot (%llu), the native code made again\n",
 		        on ? "went in" : "came out", (unsigned long long)roster_written);
 		rebuild_from_ram_if_stale();
+	}
+	// VF3_STAGE=<n>: the arena held (0: the training stage, whose geometry VF3_SCENE's folder brings: r3d_inject.h).
+	// The roster patch's discipline, and its reasons. Never in an online match: both sides run the same program.
+	void hold_stage(bool allowed)
+	{
+		static const char *const s = getenv("VF3_STAGE");
+		if (!s || !*s || !allowed) return;
+		static const int n = atoi(s);
+		if (n == 0) board.fv2_fill_test_stage(video::injected_box());
+		if (board.force_stage(n) <= 0) return;
+		fprintf(stderr, "VF3_STAGE: arena %d held\n", n);
+		if (rebuilt_after_boot) rebuild_from_ram_if_stale("after the arena was held");
 	}
 	// The sound board runs on a thread of its own, a frame behind the game (its ~3 ms a frame alongside the next
 	// frame's work, not in a picture's time): it hears only the game's bytes, and its sound is queued a frame later
@@ -2731,6 +2744,7 @@ int main(int argc, char **argv)
 		if (!scripted) vf3net::set_random_seed(board, std::random_device{}());   // (the CPU's opponents and their order: not the same every time)
 		else if (const char *rs = getenv("VF3_SEED")) vf3net::set_random_seed(board, uint32_t(strtoul(rs, nullptr, 0)));   // (tests: that seed)
 		game.hold_roster();   // (the hidden fighters, before the rebuild that makes the code from the patch)
+		game.hold_stage(online.phase() == Online::Phase::off);   // (and the arena, for the same reason)
 		game.rebuilt_after_boot = true;
 		game.rebuild_from_ram_if_stale();
 		fprintf(stderr, "boot: %llu frames in %.2f s, unseen\n", (unsigned long long)game_frame,
@@ -6512,6 +6526,7 @@ int main(int argc, char **argv)
 				order_mark = mark;
 			}
 			game.hold_roster();   // the hidden fighters, put in as soon as the boot has unpacked the program
+			game.hold_stage(online.phase() == Online::Phase::off);   // and the arena, when one is asked for
 			game.settle_recompiler(game_frame);   // and the native code itself, for a program whose boot is not declared
 			// Survival and Random: written the moment a game is running, put back when it is over (fv2_modes.h).
 			// Not in an online match -- they write a byte of the running game, and both sides play the same game.

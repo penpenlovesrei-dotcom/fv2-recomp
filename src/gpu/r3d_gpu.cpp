@@ -9,6 +9,7 @@
 #include "r3d_gpu.h"
 #include "r3d_shaders.h"
 #include "../machine/model3.h"
+#include "../video/r3d_inject.h"
 #include "../video/tex3d_hd.h"
 #include <algorithm>
 #include <chrono>
@@ -205,7 +206,9 @@ bool R3dGpu::init(SDL_GPUDevice *device)
 	// the board's two pages of 2048 x 1024 words, and the texture pack's pages after them (tex3d_hd.h): the
 	// shader reaches a page by its number alone, so a replacement is read by the code that reads a native texture
 	hd_pages = video::hd3d().page_count();
-	bi.size = uint32_t(2048 * 2048 * 2) + uint32_t(hd_pages) * 1024 * 2048 * 2;
+	inj_pages = video::injected_scene() ? 1 : 0;
+	inj_up = false;
+	bi.size = uint32_t(2048 * 2048 * 2) + uint32_t(hd_pages + inj_pages) * 1024 * 2048 * 2;
 	texram = SDL_CreateGPUBuffer(dev, &bi);
 	if (!sampler || !texram) { err = std::string("its buffers: ") + SDL_GetError(); return false; }
 	texram_full = true;
@@ -319,6 +322,7 @@ bool R3dGpu::render(const video::Scene &scene, const video::Raster &prep, const 
 		const int tox = d.model->tex_x, toy = d.model->tex_y;
 		o.format = m.format; o.tx = (m.x + tox) & 2047; o.ty = (m.y + toy) & 2047; o.tw = m.width; o.th = m.height;
 		o.page = m.page ^ d.model->page;
+		if (m.injected && inj_pages) o.page = 2 + video::hd3d().page_count();   // (the stage read from disk: its own page, after the pack's)
 		o.wrap = m.wrap_u | (m.wrap_v << 2);
 		o.levels = m.textured ? std::floor(std::log2(float(std::min(m.width, m.height)))) - 1.0f : 0.0f;
 		o.shininess = m.shininess; o.spec_value = m.specular_value; o.fog_intensity = m.fog_intensity;
@@ -421,21 +425,22 @@ bool R3dGpu::render(const video::Scene &scene, const video::Raster &prep, const 
 		if (texram) SDL_ReleaseGPUBuffer(dev, texram);
 		SDL_GPUBufferCreateInfo bi = {};
 		bi.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
-		bi.size = uint32_t(2048 * 2048 * 2) + uint32_t(want_hd) * 1024 * 2048 * 2;
+		bi.size = uint32_t(2048 * 2048 * 2) + uint32_t(want_hd + inj_pages) * 1024 * 2048 * 2;
 		texram = SDL_CreateGPUBuffer(dev, &bi);
 		hd_pages = want_hd;
-		hd_up = false;
+		hd_up = inj_up = false;
 		rows.assign(1, { 0, 2048 });
 		tbytes = 2048 * 4096;
 		if (!texram) { err = std::string("the texture buffer: ") + SDL_GetError(); return false; }
 	}
 	const uint32_t hdbytes = hd_up ? 0 : uint32_t(hd_pages) * 1024 * 4096;
+	const uint32_t injbytes = inj_up ? 0 : uint32_t(inj_pages) * 1024 * 4096;
 	if (!ensure_buffer(vbuf, vbuf_size, vbytes, SDL_GPU_BUFFERUSAGE_VERTEX) ||
 		!ensure_buffer(dbuf, dbuf_size, dbytes, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ) ||
 		!ensure_buffer(pbuf, pbuf_size, pbytes, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ) ||
 		(qbytes && !ensure_buffer(qbuf, qbuf_size, qbytes, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ)))
 		return false;
-	const uint32_t total = vbytes + dbytes + pbytes + qbytes + tbytes + hdbytes;
+	const uint32_t total = vbytes + dbytes + pbytes + qbytes + tbytes + hdbytes + injbytes;
 	if (!tb || tb_size < total) {
 		if (tb) SDL_ReleaseGPUTransferBuffer(dev, tb);
 		SDL_GPUTransferBufferCreateInfo ti = {};
@@ -458,6 +463,7 @@ bool R3dGpu::render(const video::Scene &scene, const video::Raster &prep, const 
 			at += r.second * 4096;
 		}
 		if (hdbytes) memcpy(map + at, video::hd3d().pages(), hdbytes);
+		if (injbytes) memcpy(map + at + hdbytes, video::injected_scene()->tex.data(), injbytes);
 	}
 	SDL_UnmapGPUTransferBuffer(dev, tb);
 	SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(dev);
@@ -477,6 +483,7 @@ bool R3dGpu::render(const video::Scene &scene, const video::Raster &prep, const 
 		uint32_t at = vbytes + dbytes + pbytes + qbytes;
 		for (auto &r : rows) { up(at, texram, r.first * 4096, r.second * 4096); at += r.second * 4096; }
 		if (hdbytes) { up(at, texram, 2048 * 4096, hdbytes); hd_up = true; }
+		if (injbytes) { up(at + hdbytes, texram, 2048 * 4096 + uint32_t(hd_pages) * 1024 * 4096, injbytes); inj_up = true; }
 		SDL_EndGPUCopyPass(cp);
 	}
 	// ---- the passes ----

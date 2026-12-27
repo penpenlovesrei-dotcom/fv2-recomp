@@ -63,6 +63,9 @@ private:
 	// there are, and whether they have been uploaded (once: nothing writes to them while the game runs).
 	int hd_pages = 0;
 	bool hd_up = false;
+	// And after those, the sheet of the stage read from disk (src/video/r3d_inject.h): one page, or none.
+	int inj_pages = 0;
+	bool inj_up = false;
 	struct GV { float clip[4], view[3], normal[3], misc[4], lodbase; uint32_t draw, quad; };
 	std::vector<GV> verts;
 	struct GQuad { float corner[4][4], a[4][12]; };   // (as the shader's quads: x, y, 1/w; the attributes over w)

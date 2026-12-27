@@ -14,6 +14,8 @@ namespace m3 { class Model3; }
 
 namespace video {
 
+struct Injected;   // (r3d_inject.h)
+
 // 4x4 matrices are column-major (m[col * 4 + row]), as GL's
 struct Mat4
 {
@@ -52,6 +54,7 @@ struct Mesh
 	// Raster::quad_rendering is on (as the Real3D draws them: a quad that isn't flat is one surface, not two)
 	std::vector<uint8_t> quads;
 	uint64_t key = 0;             // the polygon header bits that made it
+	bool injected = false;        // from the stage read from disk (r3d_inject.h): its texture is on that sheet, not the board's
 	// Which of the passes draws it: 0 the opaque layer, 1 and 2 the two translucent layers
 	bool in_layer(int layer, float node_alpha) const
 	{
@@ -181,6 +184,15 @@ private:
 	void draw_model(uint32_t addr);
 	void mult_matrix(uint32_t index);
 	Meshes parse(const uint32_t *data, bool dynamic);
+	// The Dreamcast's training stage, which the board names and has no geometry for (decor_test.cpp): its models read
+	// once from the folder VF3_SCENE names, and put into the scene while that stage is the one on the screen
+	struct DecorModel { Model model; int kind, index; };   // (kind, index: Injected::Role)
+	std::vector<DecorModel> decor_models;
+	std::vector<Meshes> cylinder_shades;   // the cylinder's fifteen copies, each its own colour
+	bool decor_loaded = false, decor_reading = false;
+	uint32_t decor_said = ~0u;             // what the log last said
+	void load_decor_test(const Injected &in);
+	void decor_test(const m3::Model3 &board, Scene &scene);
 };
 
 } // namespace video

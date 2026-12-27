@@ -258,6 +258,21 @@ public:
 	// Off (on == false) is the same walk the other way round: what this port wrote is what is read, and
 	// Sega's own three instructions go back, which closes the row again (Game > Hidden fighters).
 	int unlock_roster(bool on = true);
+	// ---- Fighting Vipers 2's TRAINING STAGE (index 0, TEST; both releases) ----
+	// VF3_STAGE=<n>: the arena, whichever of the game's roads asks for one. Patches CODE in RAM, so it is called as
+	// unlock_roster is, and answers as it does: 1 wrote, 0 nothing to write, -1 not this game. Not for online matches.
+	int force_stage(int n);
+	// The fields of that stage's record the arcade left empty, given the Dreamcast's: data only, held like the rest.
+	// `box` is that version's contact box for a broken wall's pieces (24 words, r3d_inject.h), or null. False: not
+	// this game, or its program not in RAM yet.
+	bool fv2_fill_test_stage(const uint32_t *box);
+	bool fv2_test_stage() const;       // the stage loaded is TEST, by the record the game itself points at
+	uint32_t fv2_broken_walls() const; // 1 z = -D, 2 x = +D, 4 z = +D, 8 x = -D
+	// What the Dreamcast's stage counts by itself, a step a frame (0x8C048878). A picture's matter only: nothing of
+	// the game reads it, and it is in no save state.
+	struct TestStage { uint16_t angle = 0; int height = 0; float laser = 0; uint32_t seed = 1; };
+	TestStage test_stage;
+	void step_test_stage();
 	// ---- Fighting Vipers 2's SURVIVAL and RANDOM (Japan Revision A) ----
 	// A word of RAM to read and three bytes to write, measured for this port's console way and carried here
 	// with what they mean. Gated on that one set, as the roster patch is: the other build was never measured.

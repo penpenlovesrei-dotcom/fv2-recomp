@@ -554,6 +554,7 @@ void Model3::run_lines(unsigned from, unsigned to)
 
 void Model3::run_frame_start()
 {
+	step_test_stage();
 	if (debug_mode && profile->debug_flags)   // (Arcade settings > Debug mode: the secret code's bit, before each frame)
 		write32(profile->debug_flags, read32(profile->debug_flags) | 0x200000);
 	auto exec = [this](int n) {
@@ -1758,6 +1759,117 @@ int Model3::unlock_roster(bool on)
 	return wrote;
 }
 
+// ---- Fighting Vipers 2's TRAINING STAGE ----
+//
+// L'octet 0x0058FD9F porte l'index du decor, dans la table des 27 fiches de 0x70 octets ; TEST est l'index 0. Seize
+// sites ecrivent cet octet. Le reposer a chaque image desynchronise (les modeles d'un decor avec l'arene d'un
+// autre) : on force donc le CHOIX, la ou le jeu le lit, et tout le reste suit. Les ecrivains en dur sont laisses
+// tranquilles -- l'attract (0x0000B3C4 pose 21), l'ecran de selection (0x0005F050 pose 26).
+//
+// LES DEUX VERSIONS. La RAM de travail est la meme (memes adresses, memes nombres de references dans les deux
+// programmes). Le programme, non : les fiches sont 0x328 plus bas dans la premiere, et le code est decale par
+// paliers, sous 0x54000 aussi. Chaque adresse ci-dessous a ete retrouvee par les instructions qui l'entourent, une
+// seule place a chaque fois.
+//
+// fv2_hold_stage n'ecrit que des donnees et suffit au versus et au TRAINING de ce portage, qui passent par le tirage.
+// Une partie a un joueur prend son decor ailleurs : pour elle il faut patcher du code, donc refaire le code natif
+// (hold_stage, main.cpp).
+namespace {
+constexpr uint32_t FV2_STAGE_RECORD = 0x0058FD90;   // le pointeur vers la fiche du decor charge
+uint32_t fv2_test_record(const std::string &set) { return set == "fvipers2o" ? 0x00074E44 : 0x0007516C; }
+}
+
+int Model3::force_stage(int n)
+{
+	if (!is_fv2() || n < 0 || n > 26 || ram.size() < 0x00590000) return -1;
+	const bool first = set == "fvipers2o";
+	const uint32_t li0 = 0x38000000u | uint32_t(n), li3 = li0 | 3u << 21;   // li r0,n ; li r3,n
+	struct Site { uint32_t rev_a, first, sega, ours; };
+	const Site sites[] = {
+		{ 0x00071120, 0x00070DF8, 0x7C0802A6, 0x4E800020 },   // le tirage : mflr r0           -> blr
+		{ 0x0007111C, 0x00070DF4, 0x9421FFE0, li3 },          //             stwu r1,-0x20(r1) -> li r3,n
+		{ 0x00072CD0, 0x000729A8, 0x880B0004, li0 },          // lbz r0,4(r11)       la fiche de combat
+		{ 0x00072FD8, 0x00072CB0, 0x881D0027, li0 },          // lbz r0,0x27(r29)
+		{ 0x000732EC, 0x00072FC4, 0x881F0027, li0 },          // lbz r0,0x27(r31)
+		{ 0x0000D2A0, 0x0000D1B8, 0x8863FDA4, li3 },          // lbz r3,-0x25C(r3)
+		{ 0x0000D54C, 0x0000D464, 0x8863FDA5, li3 },          // lbz r3,-0x25B(r3)
+		{ 0x000716B4, 0x0007138C, 0x7FC0F378, li0 },          // mr r0,r30           le debut d'un combat
+		{ 0x00071748, 0x00071420, 0x88091460, li0 },          // lbz r0,0x1460(r9)
+	};
+	int wrote = 0;
+	for (const Site &s : sites) {
+		const uint32_t at = first ? s.first : s.rev_a;
+		if (word(ram, at) != s.sega) continue;   // (lu avant d'ecrire : unlock_roster)
+		word(ram, at) = s.ours;
+		cpu.ram_written(at);
+		wrote = 1;
+	}
+	return wrote;
+}
+
+// LA FICHE DE TEST. Meme disposition sur les deux machines ; la borne y a laisse trois champs vides et un bloc de
+// remplissage. Les valeurs sont celles de la Dreamcast, sauf l'identifiant des morceaux, dit plus bas.
+bool Model3::fv2_fill_test_stage(const uint32_t *box)
+{
+	if (!is_fv2() || ram.size() < 0x00590000) return false;
+	const uint32_t rec = fv2_test_record(set), block = rec + 0x1044, list = rec + 0x4BEC;
+	if (word(ram, rec + 0x24) != block) return false;   // (le programme n'est pas encore en RAM)
+	struct Field { uint32_t at, was, now; const char *what; };
+	const Field fields[] = {
+		{ rec + 0x34, 0x00000000, 0x42C7FAE1, "la profondeur de chute, 0 -> 99,99" },
+		{ rec + 0x38, 0x402CCCCD, 0x40333333, "le champ +0x38, 2,70 -> 2,80" },
+		// Sans tache, le masque des parois monte et rien ne le lit. La liste de TOWER est le noyau commun aux douze
+		// decors jouables, sans rien de propre a TOWER ; celle de TEST sur Dreamcast est la meme.
+		{ rec + 0x20, 0x001155CE, 0x001155A2, "les 21 taches communes, dont la destruction des parois" },
+	};
+	for (const Field &f : fields)
+		if (word(ram, f.at) == f.was) {
+			word(ram, f.at) = f.now;
+			fprintf(stderr, "decor TEST : %s, comme sur Dreamcast\n", f.what);
+		}
+	// Les 32 morceaux d'une paroi, <identifiant, indice de boite>. Ceux de TEST sont du remplissage, avec des indices
+	// qui sortent du bloc. L'indice est mis a 0, comme sur Dreamcast. L'identifiant 5298 est le premier apres la fin
+	// de la table des modeles (0x003003CC) : adresse nulle, zero polygone, la borne ne dessine donc rien, et c'est
+	// decor_test.cpp qui dessine. La physique, le son et la poussiere, eux, restent les siens.
+	if (word(ram, list) == 0x00A02E08) {
+		for (uint32_t i = 0; i < 32; i++) word(ram, list + i * 4) = 5298u << 16;
+		fprintf(stderr, "decor TEST : la liste des morceaux d'une paroi\n");
+	}
+	// La boite de contact d'un morceau : 0,01 0,02 0,03 ... sur la borne
+	if (box && word(ram, block + 0x18) == 0x3C23D70A && word(ram, block + 0x1C) == 0x3CA3D70A) {
+		for (uint32_t i = 0; i < 24; i++) word(ram, block + 0x18 + i * 4) = box[i];
+		fprintf(stderr, "decor TEST : la boite de contact des morceaux, comme sur Dreamcast\n");
+	}
+	return true;
+}
+
+bool Model3::fv2_test_stage() const
+{
+	return is_fv2() && ram.size() > FV2_STAGE_RECORD + 4 && peek32(FV2_STAGE_RECORD) == fv2_test_record(set);
+}
+
+// Un bit par paroi cassee, dans le bloc du combat que pointe 0x00075124 (0x48 avant la fiche de TEST)
+uint32_t Model3::fv2_broken_walls() const
+{
+	if (!is_fv2() || ram.size() < 0x00590000) return 0;
+	const uint32_t fight = peek32(fv2_test_record(set) - 0x48);
+	return fight && !(fight & 3) && fight + 0xC4 <= ram.size() ? peek32(fight + 0xC0) & 15 : 0;
+}
+
+// La fin de la routine 0x8C048878, dans son ordre : la transparence des lasers tiree entre 0 et 1, nulle sous 0,5,
+// puis l'angle (46 par image, 65536 le tour) et la hauteur (de 0 a 500). Rien ne bouge pendant la pause : bit
+// 0x04000000 du mot d'etat, 0x8C1F56FC la-bas et 0x00591D14 ici. Le hasard est a nous, celui du jeu n'est pas touche.
+void Model3::step_test_stage()
+{
+	if (!fv2_test_stage() || (peek32(0x00591D14) & 0x04000000)) return;
+	TestStage &t = test_stage;
+	t.seed = t.seed * 1103515245u + 12345u;
+	const float r = float((t.seed >> 16) & 0x7FFF) / 32768.0f;
+	t.laser = r < 0.5f ? 0.0f : r;
+	t.angle = uint16_t(t.angle + 46);
+	if (++t.height > 500) t.height = 0;
+}
+
 // ---- Fighting Vipers 2's SURVIVAL and RANDOM ----
 //
 // The cabinet keeps both behind the operator's buttons, and neither is a manoeuvre to reproduce: each is a
@@ -2049,7 +2161,7 @@ bool Model3::fv2_leave_stage_select()
 // did not, -1 for a game this isn't known for or a scene the draw cannot return.
 int Model3::fv2_hold_stage(int scene)
 {
-	if (!is_fv2() || scene < 1 || scene > 26) return -1;
+	if (!is_fv2() || scene < 0 || scene > 26) return -1;   // (0, the training stage, is one the game itself never frees)
 	if (ram.size() <= FV2_STAGE_DRAW + FV2_STAGE_DRAW_N) return -1;
 	if (!fv2_draw_held) {
 		for (int i = 0; i < FV2_STAGE_DRAW_N; i++) fv2_draw_was[i] = ram[(FV2_STAGE_DRAW + uint32_t(i)) ^ 3];

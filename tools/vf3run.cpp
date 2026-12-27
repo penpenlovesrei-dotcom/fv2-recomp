@@ -28,6 +28,7 @@
 #include "../src/video/tilegen.h"
 #include "../src/video/sky_lead.h"
 #include "../src/video/r3d_raster.h"
+#include "../src/video/r3d_inject.h"
 #include "../src/video/hud_names.h"
 #include "../src/video/dural_cell.h"
 #include "../src/sound/soundboard.h"
@@ -324,6 +325,18 @@ int main(int argc, char **argv)
 				ppcrec::Stats st3;
 				std::vector<uint32_t> img = board.ram_program_image(board.program_image().size());
 				recompiler.build(board.cpu, img, seeds_used.data(), seeds_used.size(), &st3);
+			}
+		}
+		// VF3_STAGE=<n>: the arena held, as the host does it (src/host/main.cpp, hold_stage), and the same rebuild.
+		if (const char *stage = getenv("VF3_STAGE"); stage && *stage) {
+			if (atoi(stage) == 0) board.fv2_fill_test_stage(video::injected_box());
+			if (board.force_stage(atoi(stage)) > 0) {
+				if (!quiet) printf("frame %llu: arena %s held\n", (unsigned long long)f, stage);
+				if (rec && rebuilt_after_boot) {
+					ppcrec::Stats st4;
+					std::vector<uint32_t> img = board.ram_program_image(board.program_image().size());
+					recompiler.build(board.cpu, img, seeds_used.data(), seeds_used.size(), &st4);
+				}
 			}
 		}
 		auto tp0 = std::chrono::steady_clock::now();

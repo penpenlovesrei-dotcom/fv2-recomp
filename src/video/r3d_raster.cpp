@@ -13,6 +13,7 @@
 // contour).
 #include <cstdlib>
 #include "r3d_raster.h"
+#include "r3d_inject.h"
 #include "parallel.h"
 #include <algorithm>
 #include <cmath>
@@ -135,6 +136,8 @@ void Raster::render(const Scene &scene, const uint16_t *tex_ram)
 {
 	if (base.size() != size_t(w) * h) alloc();   // (let go while the GPU drew)
 	tex = tex_ram;
+	const Injected *in = injected_scene();
+	inj_tex = in ? in->tex.data() : nullptr;
 	prepare(scene);
 	resolve_hd(tex_ram);
 	parallel_rows(h, [&](int y0, int y1) { draw_band(scene, y0, y1); }, 2);
@@ -155,7 +158,7 @@ void Raster::resolve_hd(const uint16_t *tex_ram)
 	hd.assign(draws.size(), {});
 	for (size_t i = 0; i < draws.size(); i++) {
 		const Mesh &mesh = *draws[i].mesh;
-		if (!mesh.textured)
+		if (!mesh.textured || mesh.injected)   // (an injected mesh's place is on another sheet)
 			continue;
 		TexPlace native;
 		native.page = mesh.page ^ draws[i].model->page;
@@ -628,6 +631,7 @@ void Raster::draw_tri(const Tri &T, int layer, int band0, int band1)
 	const int tx = model.tex_x, ty = model.tex_y;
 	Sampler smp = { tex, mesh.page ^ model.page, (mesh.x + tx) & 2047, (mesh.y + ty) & 2047,
 		mesh.format, mesh.width, mesh.height, mesh.wrap_u, mesh.wrap_v, mesh.alpha_test };
+	if (mesh.injected && inj_tex) { smp.tex = inj_tex; smp.page = 0; }   // (one page)
 	Sampler smp_flip = smp;
 	smp_flip.bx = (mesh.flip_x + tx) & 2047;
 	smp_flip.by = (mesh.flip_y + ty) & 2047;

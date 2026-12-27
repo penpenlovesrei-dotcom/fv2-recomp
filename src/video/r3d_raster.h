@@ -97,6 +97,7 @@ private:
 	std::vector<float> depth, depth_saved;
 	std::vector<uint8_t> stencil, stencil_saved;
 	const uint16_t *tex = nullptr;
+	const uint16_t *inj_tex = nullptr;   // the sheet of the stage read from disk (r3d_inject.h; null: none)
 	bool sun_clamp = true;
 
 	void gather(const Viewport &vp, int layer, bool overlay, std::vector<int> &items);

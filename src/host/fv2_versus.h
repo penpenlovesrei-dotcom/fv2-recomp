@@ -36,6 +36,7 @@
 // game is -- which is the shape Survival and Random already have (fv2_modes.h).
 #pragma once
 #include "../machine/model3.h"
+#include "../video/r3d_inject.h"   // (is the Dreamcast's training stage there to be fought on?)
 #include <cstdio>
 #include <cstdlib>
 
@@ -83,7 +84,7 @@ public:
 		sel_frames = 0;
 		sel_two_players = true;
 		sel_wants_page = true;
-		scene = 0;
+		scene = NO_STAGE;
 		stage_held = false;
 		over_done = false;
 		task_live[0] = task_live[1] = 0;
@@ -142,7 +143,9 @@ public:
 	//
 	// THE DUMMY'S BEHAVIOUR IS NOT HERE. Nothing stands in for it and nothing pretends to: player 2 is a
 	// second pad, and with nobody on it he stands still, which is a dummy of a kind but not a chosen one.
-	static constexpr int MARBLE_ARENA = 3;
+	// AND WHERE THE DREAMCAST'S OWN TRAINING STAGE IS THERE TO BE DRAWN (VF3_SCENE, r3d_inject.h) the training is
+	// fought on it: scene 0, which the draw returns like any other once its entry is the free one.
+	static constexpr int MARBLE_ARENA = 3, TEST_STAGE = 0;
 	bool training_on = false;        // the mode itself, as opposed to the arena it arms
 	bool train_fighting = false;     // a round is being fought: what the column of inputs is drawn over
 	int train_took[2] = { 0, 0 };    // points taken off each player this frame; the host reads them and clears them
@@ -153,11 +156,12 @@ public:
 		start(b);                  // the entry is the Versus row's, and it says so in the log
 		training_on = true;
 		train_arm();
-		scene = MARBLE_ARENA;      // held by step(), every frame, like any other versus's arena
+		// held by step(), every frame, like any other versus's arena
+		scene = video::injected_scene() && b.fv2_fill_test_stage(video::injected_box()) ? TEST_STAGE : MARBLE_ARENA;
 		stage_held = true;
 		sel_wants_page = false;    // (and no carousel: see THE ARENA above)
 		fprintf(stderr, "Fighting Vipers 2: TRAINING on top of it -- scene %d, the clock stopped, the lives"
-		                " held, the announcement cut\n", MARBLE_ARENA);
+		                " held, the announcement cut\n", scene);
 	}
 
 	// ---- TRAINING: ONE PLAYER CHOOSES BOTH FIGHTERS ----
@@ -224,7 +228,8 @@ public:
 		step_over(b);
 		// THE ARENA HELD, not written once: the game unpacks and reloads its own code, and the draw marks its
 		// own choice used as it takes it. The roster patch's discipline.
-		if (scene >= 1) b.fv2_hold_stage(scene);
+		if (scene == TEST_STAGE) b.fv2_fill_test_stage(video::injected_box());
+		if (scene != NO_STAGE) b.fv2_hold_stage(scene);
 
 		// And over when the game is over. A rematch never leaves the fight, so this is the attract loop and
 		// nothing else: the arena given back, the panel's own state cleared, the row ready to be chosen again.
@@ -285,15 +290,15 @@ public:
 	// gone to itself.
 	void stage_chosen(m3::Model3 &b, int chose)
 	{
-		scene = chose >= 1 && chose <= 26 ? chose : 0;
-		if (scene) {
+		scene = chose >= 1 && chose <= 26 ? chose : NO_STAGE;
+		if (scene != NO_STAGE) {
 			const int said = b.fv2_hold_stage(scene);
 			fprintf(stderr, "Fighting Vipers 2's stage: %d held, the draw's table says %d\n", scene, said);
 		} else {
 			release_stage(b);
 			fprintf(stderr, "Fighting Vipers 2's stage: nothing held, the game picks its own\n");
 		}
-		stage_held = scene >= 1;
+		stage_held = scene != NO_STAGE;
 		// FROM THE PANEL THE FIGHT HAS TO BE RESTARTED, or nothing is seen to happen: holding the draw's table
 		// decides the arena the game LOADS, and a fight already has its own loaded. The game loads one at round
 		// 1, so the arena changes by the road a rematch takes.
@@ -319,7 +324,7 @@ public:
 			return;
 		}
 		release_stage(b);
-		scene = 0;
+		scene = NO_STAGE;
 		b.fv2_leave_stage_select();
 		fprintf(stderr, "Fighting Vipers 2's stage: backed out, the game picks its own\n");
 	}
@@ -397,7 +402,8 @@ private:
 	uint8_t at = OFF;
 	int wait = 0;
 	int inject_start = 0, inject_start_p2 = 0;
-	int scene = 0;                  // the arena held, 0 for none
+	static constexpr int NO_STAGE = -1;   // (0 is a stage: TEST)
+	int scene = NO_STAGE;           // the arena held
 	bool stage_held = false;
 	bool stage_from_panel = false;  // the page was opened by the panel's CHANGE STAGE, not by the select screen
 	uint32_t task_live[2] = { 0, 0 };
@@ -834,7 +840,7 @@ private:
 		train_fighting = false;
 		train_hush = 0;
 		if (train_froze) { b.fv2_freeze_timer(false); train_froze = false; }
-		scene = 0;
+		scene = NO_STAGE;
 		stage_from_panel = false;
 		over_done = false;
 		inject_start = inject_start_p2 = 0;
