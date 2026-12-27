@@ -18,6 +18,9 @@
 // VF3_LOG_BYTES=addr,...: those RAM bytes each frame ("bytes FRAME v..."). VF3_DURAL_STAGE=1 (Guard) or 2 (Start): Cheats > Dural's stage on both players' inputs (VF3_DURAL_STAGE_ONLINE=1: inputs only, as online; VF3_DURAL_STAGE_LEAD=n: n frames' input delay). VF3_DEBUG_MODE=1: Arcade settings > Debug mode (Model3::debug_mode). VF3_DURAL=1: Dural on the select (as the cheat: the program's patches, and her spot's picture in --shots). (VF3_DURAL_ONLINE=1: without the offline patches, as online) VF3_BORROW=backdrops,coin,settings,test_menu,versus_count,scene,score,free_play_text: those addresses from
 // VF3_BORROW_FROM's profile (default vf3), to try them on another program; VF3_MAP_IN=file: more entry points (hex, a line each); VF3_MAP_OUT=file: appends every address the interpreter ran
 // from for want of one (--rec; a map's learning: run again with them in until none are new).
+// --custom-fighter opens the row's last cell and makes id 12 a fighter of its own (docs/fv2-custom-fighter.md; Fighting Vipers 2, Revision A);
+// --custom-body FILE is his body, which he needs (tools/fv2/mk_custom_body.py), and --custom-moves FILE his moves (tools/fv2/mk_saturn_pack.py).
+// --kumachan FILE adds one more, on id 15 (docs/fv2-kumachan.md, tools/fv2/mk_kumachan.py).
 #include <map>
 #include "../src/host/input_script.h"
 #include "../src/host/dural_stage.h"
@@ -31,6 +34,7 @@
 #include "../src/video/r3d_inject.h"
 #include "../src/video/hud_names.h"
 #include "../src/video/dural_cell.h"
+#include "../src/video/fv2_custom_cell.h"
 #include "../src/sound/soundboard.h"
 #include <chrono>
 #include <cstdio>
@@ -43,7 +47,8 @@ int main(int argc, char **argv)
 	std::string rom, script_path, state_path, shots, wav_path, coverage_path, hd_dump;
 	long frames = -1, ram_at = -1;
 	uint32_t watch = 0xFFFFFFFF, trace_pc = 0xFFFFFFFF;
-	bool quiet = false, rec = false;
+	bool quiet = false, rec = false, custom_fighter = false;
+	std::string custom_body, custom_moves, kumachan;
 	for (int i = 1; i < argc; i++) {
 		std::string a = argv[i];
 		if (a == "--frames" && i + 1 < argc) frames = strtol(argv[++i], nullptr, 10);
@@ -59,6 +64,10 @@ int main(int argc, char **argv)
 			return 0;
 		}
 		else if (a == "--rec") rec = true;
+		else if (a == "--custom-fighter") custom_fighter = true;
+		else if (a == "--custom-body" && i + 1 < argc) custom_body = argv[++i];
+		else if (a == "--custom-moves" && i + 1 < argc) custom_moves = argv[++i];
+		else if (a == "--kumachan" && i + 1 < argc) kumachan = argv[++i];
 		else if (a == "--ram-at" && i + 1 < argc) ram_at = strtol(argv[++i], nullptr, 10);
 		else if (a == "--watch" && i + 1 < argc) watch = uint32_t(strtoul(argv[++i], nullptr, 16));
 		else if (a == "--trace-pc" && i + 1 < argc) trace_pc = uint32_t(strtoul(argv[++i], nullptr, 16));
@@ -319,7 +328,45 @@ int main(int argc, char **argv)
 			}
 			fflush(stdout);
 		}
-		if (static const bool roster = getenv("VF3_FULL_ROSTER") != nullptr; roster && board.unlock_roster(true) > 0) {
+		if (custom_fighter && board.fighter_body.parts.empty()) {   // (his files, once)
+			std::string why = "none";
+			if (custom_body.empty() || !board.load_fighter_pack(custom_body, board.fighter_body, why)) {
+				fprintf(stderr, "vf3run: the custom fighter needs --custom-body FILE: %s: %s\n", custom_body.c_str(), why == "none" ? "no such file" : why.c_str());
+				custom_fighter = false;
+			} else if (!custom_moves.empty() && !board.load_fighter_pack(custom_moves, board.fighter_pack, why))
+				fprintf(stderr, "vf3run: %s: %s\n", custom_moves.c_str(), why == "none" ? "no such file" : why.c_str());
+		}
+		if (custom_fighter) {   // (id 12's own data, once the boot has loaded the parts: fv2_custom_fighter.cpp)
+			const int r = board.fv2_custom_fighter(true);
+			if (r > 0 && !quiet) printf("frame %llu: the custom fighter is in\n", (unsigned long long)f);
+			if (r < 0) {
+				fprintf(stderr, r == -2 ? "vf3run: the custom fighter: a place it needs isn't empty, left out\n"
+				                        : "vf3run: the custom fighter is for Fighting Vipers 2 (Japan, Revision A)\n");
+				custom_fighter = false;
+			}
+		}
+		if (!kumachan.empty() && board.fighter_added.record == 0) {   // (his file, once)
+			std::string why = "none";
+			if (!board.load_added_fighter(kumachan, why)) {
+				fprintf(stderr, "vf3run: Kumachan: %s: %s\n", kumachan.c_str(), why == "none" ? "no such file" : why.c_str());
+				kumachan.clear();
+			}
+		}
+		bool added_wrote = false;   // (some of what he changes is code: built again below, with the row)
+		if (!kumachan.empty()) {   // (once the boot has loaded what he stands on)
+			const int r = board.fv2_added_fighter(true);
+			added_wrote = r > 0;
+			if (r > 0 && !quiet) printf("frame %llu: Kumachan is in\n", (unsigned long long)f);
+			if (r < 0) {
+				fprintf(stderr, r == -2 ? "vf3run: Kumachan: a place he needs isn't what his file was made for, left out\n"
+				                        : "vf3run: Kumachan is for Fighting Vipers 2 (Japan, Revision A)\n");
+				kumachan.clear();
+			}
+		}
+		const bool added = !kumachan.empty() && board.fv2_added_on();
+		if (static const bool roster = getenv("VF3_FULL_ROSTER") != nullptr;
+		    (custom_fighter || added ? board.fv2_select_row(13 + int(custom_fighter) + int(added), added ? int(board.fighter_added.id) : -1) :
+		     roster ? board.unlock_roster(true) : 0) > 0 || added_wrote) {
 			if (!quiet) printf("frame %llu: the hidden fighters' patch went in\n", (unsigned long long)f);
 			if (rec && rebuilt_after_boot) {
 				ppcrec::Stats st3;
@@ -1043,6 +1090,7 @@ int main(int argc, char **argv)
 					static video::DuralPicture dural_pic;
 					video::dural_cell(board, tiles, above, dural_pic);
 				}
+				video::fv2_custom_cell(board, above, 1);   // (the custom fighter's face and the added one's, as the host draws them)
 				if (getenv("VF3_VP")) {
 					for (int x : { 0, video::W - 3 }) {
 						int a = 0, b = 0;

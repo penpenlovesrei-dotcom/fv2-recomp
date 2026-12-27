@@ -1,6 +1,7 @@
 // The Model 3 Step 1.0 board. See model3.h.
 #include "model3.h"
 #include "romset.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1754,6 +1755,41 @@ int Model3::unlock_roster(bool on)
 		if (ram.size() <= s.at + 4 || word(ram, s.at) != there) continue;
 		word(ram, s.at) = put;
 		cpu.ram_written(s.at);   // (the recompiler's native code was made from the instruction that was there)
+		wrote = 1;
+	}
+	return wrote;
+}
+
+// The same row when it is to go on past B.M., for the custom fighter (fv2_custom_fighter.cpp) and the added one
+// (fv2_added_fighter.cpp), who takes the last cell: Sega's word first, then ours for a row that ends at cursor 13, as
+// above, 14 with the custom fighter, 14 with the added one, 15 with both. For 15 the select screen's own copy of the
+// row, made at 0x0006018C, has to be a byte longer, and has the room: the row is 16 bytes of its stack. Revision A
+// only, as they are. What is there may be any of them, the row having been another's a moment ago; anything else, and
+// nothing is written.
+namespace {
+struct RowSite { uint32_t at, sega, ours[4]; };
+constexpr RowSite ROW_SITES[] = {
+	{ FV2_SITES_REV_A.roster[0], 0x2C8000C0, { 0x2C800000, 0x2C800000, 0x2C800000, 0x2C800000 } },   // cmpwi r0,192  the gate, which opens at 0
+	{ FV2_SITES_REV_A.roster[1], 0x3800000E, { 0x3800000D, 0x3800000E, 0x3800000E, 0x3800000F } },   // li r0,14      the left wrap
+	{ FV2_SITES_REV_A.roster[2], 0x2C80000E, { 0x2C80000D, 0x2C80000E, 0x2C80000E, 0x2C80000F } },   // cmpwi r0,14   the right bound
+	{ 0x000B16C4, 0x0D090C00, { 0x0D090C00, 0x0D090C00, 0x0D090F00, 0x0D090C0F } },   // who is at cursors 12 to 15, a byte each
+	{ 0x0006019C, 0x8909000E, { 0x8909000E, 0x8909000E, 0x8909000E, 0xA109000E } },   // lbz r8,14(r9), and the stb that goes with
+	{ 0x000601B8, 0x9909000E, { 0x9909000E, 0x9909000E, 0x9909000E, 0xB109000E } },   // it -> lhz, sth: the list copied, 15 bytes long, is 16
+};
+constexpr int ROW_ADDED = 15;   // (the id these words name)
+}
+
+int Model3::fv2_select_row(int last, int added_id)
+{
+	if (set != "fvipers2") return -1;
+	const int row = last <= 13 ? 0 : added_id != ROW_ADDED ? 1 : last == 14 ? 2 : 3;
+	int wrote = 0;
+	for (const RowSite &s : ROW_SITES) {
+		if (ram.size() <= s.at + 4) continue;
+		const uint32_t is = word(ram, s.at), want = last <= 0 ? s.sega : s.ours[row];
+		if (is == want || (is != s.sega && std::find(std::begin(s.ours), std::end(s.ours), is) == std::end(s.ours))) continue;
+		word(ram, s.at) = want;
+		cpu.ram_written(s.at);   // (as in unlock_roster)
 		wrote = 1;
 	}
 	return wrote;

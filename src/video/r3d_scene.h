@@ -144,6 +144,7 @@ private:
 	// profile's free_play_text.marker; 0: none): picture only, the game's memory only read
 	uint32_t hidden_marker[2] = {};
 	const float *matrix_base = nullptr;
+	uint32_t shiny_from = 0, shiny_to = 0;   // the polygon RAM of a body whose textures are reflections (draw_model)
 	const float *lod_table = nullptr;
 	uint32_t colour_table = 0;
 	// tex_x, tex_y: the texture offset a Step 1.5+ culling node can set for everything below it (Step 1.0 has no

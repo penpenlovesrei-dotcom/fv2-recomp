@@ -3,7 +3,7 @@
 // motion (a picture for each refresh of the screen, up to 120 a second), the in-game menu (as VF1's and VF2's),
 // and the board's NVRAM (backup RAM and EEPROM) and the menu's settings kept in a data folder.
 //
-//   vf3 [vf3.zip] [--arcade] [--fullscreen | --window] [--no-sound] [--volume N] [--music N] [--effects N]
+//   vf3 [vf3.zip] [--arcade] [--custom-fighter] [--kumachan] [--fullscreen | --window] [--no-sound] [--volume N] [--music N] [--effects N]
 //       [--scale N] [--aspect fit|4:3|16:10|16:9|21:9] [--show-boot] [--interp] [--roms <folder>]
 //       [--host [--port N] | --join ADDRESS[:PORT]]   (online by address: a LAN or a VPN, as Online > Play by address)
 //       [--game vf3|tb]   (this run's version, Revision D or Team Battle: Game > Version's choice kept as it was)
@@ -138,6 +138,7 @@
 #include "../video/fv2_kuhn_name.h"
 #include "../video/fv2_bm_name.h"
 #include "../video/fv2_hud_name.h"
+#include "../video/fv2_custom_cell.h"
 #include "flags.h"
 #include "../machine/fv2_portraits.h"
 #include "../machine/model3.h"
@@ -147,6 +148,7 @@
 // The Yakuza package's own sound, which stands in for the whole sound board when the game is played from
 // that package: it takes the same MIDI and gives the same samples (yakuza/src/sound/fv2_cri.h).
 #include "fv2_cri.h"
+#include "custom_voices.h"
 #include "../sound/adx.h"
 #include "../sound/coin_sound.h"
 #include "../video/tilegen.h"
@@ -693,6 +695,8 @@ struct settings
 	std::string language = "auto";   // Game > Language: auto (the system's), or a language's code (tr::choice_key)
 	bool log = true;    // log.txt written (Game > Log file: read before the log's opened, so from the next start)
 	bool full_roster = true;   // Fighting Vipers 2's hidden fighters open (Game > Hidden fighters): this port's default, and what the package was made for
+	bool custom_fighter = false;   // Fighting Vipers 2's id 12 made a fighter of its own (Model3::fv2_custom_fighter)
+	bool kumachan = false;         // and one more on its id 15 (Model3::fv2_added_fighter)
 	bool ending_dc = false;    // Fighting Vipers 2's ENDING: the Dreamcast's played in place of the board's (fv2_dc_ending.h); off is the arcade's
 	bool toonz = true;  // Display > Imai Toonz Portraits: the select screen's sixteen faces redrawn, on from the first start
 	bool tb_one = true; // Team Battle: a Start that begins a game held Down with it, the arcade's way into 1 vs 1 (false: 3 vs 3)
@@ -817,6 +821,8 @@ struct settings
 		flag("team_battle_1v1", tb_one);
 		flag("log", log);
 		flag("full_roster", full_roster);
+		flag("custom_fighter", custom_fighter);
+		flag("kumachan", kumachan);
 		flag("ending_dreamcast", ending_dc);
 		flag("imai_toonz_portraits", toonz);
 		flag("wide_hud", wide_hud);
@@ -888,6 +894,8 @@ struct settings
 		fprintf(f, "team_battle_1v1 = %d\n", int(tb_one));
 		if (!log) fprintf(f, "log = 0\n");
 		if (!full_roster) fprintf(f, "full_roster = 0\n");   // (on is the default: only the off is written)
+		if (custom_fighter) fprintf(f, "custom_fighter = 1\n");   // (off is the default: only the on is written)
+		if (kumachan) fprintf(f, "kumachan = 1\n");   // (likewise)
 		if (ending_dc) fprintf(f, "ending_dreamcast = 1\n");   // (off, the arcade's, is the default: only the on is written)
 		if (!toonz) fprintf(f, "imai_toonz_portraits = 0\n");   // (the same)
 		if (!wide_hud) fprintf(f, "wide_hud = 0\n");         // (the same: on from the first start)
@@ -1219,7 +1227,9 @@ struct Game
 	// to know which is playing.
 	fv2cri::Sound cri;
 	bool cri_on = false;
-	void snd_midi(uint8_t b) { if (cri_on) cri.midi_in(b); else sound.midi_in(b); }
+	// (and the custom fighter's noises over the board's, taken out of its bytes: custom_voices.h. None loaded, nothing done)
+	CustomVoices custom_voices;
+	void snd_midi(uint8_t byte) { custom_voices.feed(byte, [this](uint8_t b) { if (cri_on) cri.midi_in(b); else sound.midi_in(b); }); }
 	void snd_run(double seconds, std::vector<int16_t> &out)
 	{
 		const size_t from = out.size();
@@ -1229,10 +1239,11 @@ struct Game
 		if (stage_music.loaded())
 			stage_music.mix(out, from, stage_music_gain.load() * stage_music_vol.load(),
 				board.fv2_test_stage() && board.fv2_task_state() == 0x2A);
+		custom_voices.mix(out, sound.gain);
 	}
 	AdxMusic stage_music;
 	std::atomic<float> stage_music_gain { STAGE_MUSIC_LEVEL }, stage_music_vol { 1.0f };
-	void snd_reset() { if (cri_on) cri.reset(); else sound.reset(); }
+	void snd_reset() { custom_voices.reset(); if (cri_on) cri.reset(); else sound.reset(); }
 	// THE VOLUME, and the two sources do not take the same number. LEVEL is the arcade board's own
 	// 12 dB: its two SCSPs peak well under full scale, and the board limits the loudest moments. The
 	// package's bank is the other way round -- every one of its twenty music streams peaks at or within
@@ -1241,7 +1252,7 @@ struct Game
 	// board's 12 dB it was both four times too loud and clipped on a third of its samples, which is what
 	// "very loud, and it crackles" was.
 	void snd_gain(double v) { cri.gain = BANK_LEVEL * v; sound.gain = LEVEL * v; stage_music_gain = float(STAGE_MUSIC_LEVEL * v); }
-	void snd_volumes(float music, float effects) { cri.set_volumes(music, effects); sound.set_volumes(music, effects); stage_music_vol = music; }
+	void snd_volumes(float music, float effects) { custom_voices.volume = effects; cri.set_volumes(music, effects); sound.set_volumes(music, effects); stage_music_vol = music; }
 	video::TileGen tiles;
 	// the tile lines drawn on a thread of their own as the game reaches each (their registers copied): half a
 	// fight frame's time on the game's own thread before (2.8 of 5.5 ms; a Steam Deck's ~4-5 of 11)
@@ -1401,10 +1412,67 @@ struct Game
 	// before the rebuild after the boot, which is what makes the native code from the patched program.
 	bool full_roster = true;   // (Game > Hidden fighters: on from the first start, and off takes the patch out again)
 	uint64_t roster_written = 0;
-	void hold_roster() { if (full_roster) write_roster(true); }
-	void write_roster(bool on)
+	// The custom fighter (docs/fv2-custom-fighter.md), Revision A's only, and off unless asked for: with no body of his
+	// loaded, or on any other program, none of this does a thing
+	bool custom_fighter = false, custom_refused = false;
+	bool custom_cell() const { return custom_fighter && !custom_refused && !board.fighter_body.parts.empty(); }
+	// And the added one (docs/fv2-kumachan.md), by the same rules
+	bool kumachan = false;
+	bool added_cell() const { return kumachan && !board.fighter_added.refused && board.fv2_added_on(); }
+	// The select row as the settings make it, or Sega's when nobody asks for more. Above 0 if it wrote
+	int set_row()
 	{
-		if (board.unlock_roster(on) <= 0) return;
+		if (board.profile != &m3::FV2_REV_A) return board.unlock_roster(full_roster);
+		if (!full_roster && !custom_cell() && !added_cell()) return board.fv2_select_row(0);
+		return board.fv2_select_row(13 + int(custom_cell()) + int(added_cell()), added_cell() ? int(board.fighter_added.id) : -1);
+	}
+	void hold_roster()
+	{
+		// (his own data: no code in it, so nothing to build again)
+		if (custom_fighter && !custom_refused && board.fv2_custom_fighter(true) == -2) {
+			custom_refused = true;   // (said once)
+			fprintf(stderr, "the custom fighter: a place it needs in the board's memory isn't empty, left out\n");
+		}
+		// (the added one: some of what he changes is code, so the native code is made again for him too)
+		const bool added_wrote = board.fv2_added_fighter(kumachan) > 0, more = custom_cell() || added_cell();
+		if (more) board.fv2_custom_ending_hold();
+		if (full_roster || more || added_wrote) write_roster(true, added_wrote);
+	}
+	// The custom fighter turned on or off from the menu, no frame in flight; off, the row goes back to what the
+	// other setting says
+	void set_custom_fighter(bool on)
+	{
+		custom_fighter = on;
+		custom_refused = false;
+		if (!on) board.fv2_custom_fighter(false);
+		hold_roster();
+		write_roster(on);   // (nothing left to do if hold_roster wrote the row; it doesn't when nobody asks for more)
+	}
+	// The added fighter likewise. (Off, he stays in as long as one of the two fighters is him: hold_roster sees to it)
+	void set_kumachan(bool on)
+	{
+		kumachan = on;
+		board.fighter_added.refused = false;
+		hold_roster();
+		write_roster(on);
+	}
+	// What the online version says of his files: the same ones on both sides, or not the same game. It goes in the
+	// version's base, before any "+flag", so that the pool, the lobby and a match's terms all keep apart two players
+	// who haven't them alike (vf3_netplay.h, pool_version and terms_of). Short: the lobby reads 64 letters
+	std::string files_mark() const
+	{
+		uint32_t sum = 0;
+		auto add = [&sum](uint32_t crc) { sum = (sum ^ crc) * 0x01000193u + 1; };
+		if (custom_cell()) { add(board.fighter_body.crc); add(board.fighter_pack.crc); }
+		if (kumachan && !board.fighter_added.refused && board.fighter_added.record != 0) add(~board.fighter_added.crc);   // (the file, whether or not the boot has him in yet)
+		if (!sum) return "";
+		char s[16];
+		snprintf(s, sizeof s, "-mod-%08x", unsigned(sum));
+		return s;
+	}
+	void write_roster(bool on, bool more_code = false)   // (more_code: written just now elsewhere in the program)
+	{
+		if (set_row() <= 0 && !more_code) return;
 		roster_written++;
 		// Before the boot's own rebuild there is nothing more to do: that rebuild makes the native code from the
 		// patched program. After it, any write at all -- the game having reloaded that stretch of its code --
@@ -1793,6 +1861,8 @@ struct Game
 		std::vector<uint32_t> below_wide = std::vector<uint32_t>(video::WW * video::HT);
 		int hud_flag_at[2][2] = { { -1, -1 }, { -1, -1 } };
 		video::DuralWide dural_wide;
+		int custom_ending = 0;   // (the custom or the added fighter's last picture, over all of it: 0 to 255)
+		const m3::Model3::FighterPack::Face *custom_ending_picture = nullptr;
 		video::SkyLead sky;
 		video::TileGen::Panorama pano;
 		std::vector<uint16_t> tex;
@@ -2039,6 +2109,8 @@ struct Game
 		// gets his gold plate, and Kuhn's blue and black, which get one of Sega's two (fv2_hud_name.h). The
 		// wheel's place is passed in because no byte of the game holds it.
 		video::fv2_hud_name(board, above, kuhn_cycle, hud_art);
+		// And the custom fighter's face, and the added one's, on the cells the game has none for (fv2_custom_cell.h)
+		video::fv2_custom_cell(board, above, 1);
 		view.newest ^= 1;
 		view.scene[view.newest] = scene[newest];
 		view.have_prev = have_prev;
@@ -2053,6 +2125,8 @@ struct Game
 		publish_pano();
 		memcpy(view.hud_flag_at, hud_flag_at, sizeof hud_flag_at);
 		view.dural_wide = dural_wide;
+		view.custom_ending = board.fv2_custom_ending();
+		if (view.custom_ending > 0) view.custom_ending_picture = board.fv2_ending_shown();
 		view.below_wide = below_wide;
 		view.sky = sky;
 		// the texture RAM: the rows written since the last (all of it the first time, or after many)
@@ -2132,6 +2206,8 @@ int main(int argc, char **argv)
 	std::string zip;
 	bool arg_arcade = false, sound = true, show_boot = false, arg_interp = getenv("VF3_INTERP") != nullptr;
 	int arg_volume = -1, arg_music = -1, arg_effects = -1, arg_scale = 0, arg_aspect = -1, arg_full = -1;
+	int arg_custom_fighter = -1;   // Fighting Vipers 2's custom fighter (--custom-fighter / --no-custom-fighter)
+	int arg_kumachan = -1;         // and its added one (--kumachan / --no-kumachan)
 	std::string arg_roms;
 	// Playing by address from the command line (a LAN, a VPN): --host waits for a player, --join ADDRESS joins one;
 	// --port N the host's UDP port (7700); as Online > Play by address, started as the game is up
@@ -2148,6 +2224,7 @@ int main(int argc, char **argv)
 			printf("usage: vf3 [vf3.zip] [--arcade] [--fullscreen | --window] [--no-sound] [--volume N] [--music N] [--effects N]\n"
 			       "           [--scale N] [--aspect fit|4:3|16:10|16:9|21:9] [--show-boot] [--interp] [--roms <folder>]\n"
 			       "           [--host [--port N] | --join ADDRESS[:PORT]] [--game vf3|tb]\n"
+			       "           [--custom-fighter | --no-custom-fighter] [--kumachan | --no-kumachan]   (Fighting Vipers 2, Revision A: docs/fv2-custom-fighter.md, docs/fv2-kumachan.md)\n"
 			       "  --game vf3|tb   play Revision D (vf3) or Team Battle (tb) this time, whatever Game > Version remembers\n");
 			return 0;
 		}
@@ -2168,6 +2245,10 @@ int main(int argc, char **argv)
 			if (arg_aspect < 0) { fprintf(stderr, "--aspect: fit, 4:3, 16:10, 16:9 or 21:9\n"); return 2; }
 		}
 		else if (a == "--show-boot") show_boot = true;
+		else if (a == "--custom-fighter") arg_custom_fighter = 1;
+		else if (a == "--no-custom-fighter") arg_custom_fighter = 0;
+		else if (a == "--kumachan") arg_kumachan = 1;
+		else if (a == "--no-kumachan") arg_kumachan = 0;
 		else if (a == "--host") arg_host = true;
 		else if (a == "--join" && i + 1 < argc) arg_join = argv[++i];
 		else if (a.rfind("--join=", 0) == 0) arg_join = a.substr(7);
@@ -2309,6 +2390,8 @@ int main(int argc, char **argv)
 	if (arg_volume >= 0) cfg.volume = arg_volume;
 	if (arg_music >= 0) cfg.music = arg_music;
 	if (arg_effects >= 0) cfg.effects = arg_effects;
+	if (arg_custom_fighter >= 0 && cfg.custom_fighter != bool(arg_custom_fighter)) { cfg.custom_fighter = arg_custom_fighter; cfg_dirty = true; }   // (remembered)
+	if (arg_kumachan >= 0 && cfg.kumachan != bool(arg_kumachan)) { cfg.kumachan = arg_kumachan; cfg_dirty = true; }   // (likewise)
 	g_pc_mode = !cfg.arcade;
 	int aspect_i = cfg.aspect;
 
@@ -2513,6 +2596,24 @@ int main(int argc, char **argv)
 	// The hidden fighters as the player left them, before the boot writes them in: the setting is read here
 	// and nowhere else, so a run that is told off never patches anything at all (Game > Hidden fighters).
 	game.full_roster = cfg.full_roster;
+	game.custom_fighter = cfg.custom_fighter;   // (hold_roster puts him in, once the boot has loaded what he stands on)
+	game.kumachan = cfg.kumachan;               // (likewise)
+	// His body, and how he moves and what he sounds like: two files the player makes, beside settings.ini
+	if (board.profile == &m3::FV2_REV_A) {
+		std::string why;
+		const std::string body = data + "/fv2-custom-body.dat", moves = data + "/fv2-custom-fighter.dat";
+		if (!board.load_fighter_pack(body, board.fighter_body, why) && (cfg.custom_fighter || why != "none"))
+			fprintf(stderr, "the custom fighter: %s: %s, so he is left out\n", body.c_str(), why == "none" ? "no such file" : why.c_str());
+		if (board.load_fighter_pack(moves, board.fighter_pack, why)) {
+			game.sound_do([&] { game.custom_voices.load(board.fighter_pack.samples, board.fighter_pack.rate); });
+			fprintf(stderr, "the custom fighter: his own moves, commands and noises, from %s\n", moves.c_str());
+		} else if (why != "none")
+			fprintf(stderr, "the custom fighter: %s: %s, left out\n", moves.c_str(), why.c_str());
+		// The added one's: all of him is in one
+		const std::string added = data + "/fv2-kumachan.dat";
+		if (!board.load_added_fighter(added, why) && (cfg.kumachan || why != "none"))
+			fprintf(stderr, "Kumachan: %s: %s, so he is left out\n", added.c_str(), why == "none" ? "no such file" : why.c_str());
+	}
 	// Kuhn's two extra colours: two folders of the 3D texture pack, and the two name pictures beside them
 	// (Game::kuhn_tick, src/video/tex3d_hd.h, src/video/fv2_kuhn_name.h). Read because they are there -- there
 	// is no setting in front of them -- and asked for BY NAME, so load() reads those two folders and no other:
@@ -3904,7 +4005,31 @@ int main(int argc, char **argv)
 	};
 	// Dural on the select: her cell's part past the 4:3 picture's right edge (the 4:3 part is in the layers above),
 	// where the picture is wider (dural_cell.h)
-	SDL_Texture *dural_tex = nullptr;
+	SDL_Texture *dural_tex = nullptr, *custom_ending_tex = nullptr;
+	// The custom fighter's own picture, or the added one's, at the end of the game's ending (docs/fv2-custom-fighter.md): it fills the
+	// 4:3 picture, black beside it, and comes in over the last page of the staff
+	auto draw_custom_ending = [&](const SDL_FRect &all, const SDL_FRect &mid) {
+		if (game.view.custom_ending <= 0 || !game.view.custom_ending_picture) {
+			if (custom_ending_tex) { SDL_DestroyTexture(custom_ending_tex); custom_ending_tex = nullptr; }
+			return;
+		}
+		const m3::Model3::FighterPack::Face &e = *game.view.custom_ending_picture;
+		if (!custom_ending_tex) {
+			custom_ending_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, e.w, e.h);
+			if (!custom_ending_tex) return;
+			SDL_UpdateTexture(custom_ending_tex, nullptr, e.px.data(), e.w * 4);
+			SDL_SetTextureBlendMode(custom_ending_tex, SDL_BLENDMODE_BLEND);
+			SDL_SetTextureScaleMode(custom_ending_tex, SDL_SCALEMODE_LINEAR);
+		}
+		const uint8_t a = uint8_t(std::min(game.view.custom_ending, 255));
+		SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+		SDL_SetRenderDrawColor(ren, 0, 0, 0, a);
+		const SDL_FRect sides[2] = { { all.x, all.y, mid.x - all.x, all.h }, { mid.x + mid.w, all.y, all.x + all.w - mid.x - mid.w, all.h } };
+		for (const SDL_FRect &s : sides)
+			if (s.w > 0) SDL_RenderFillRect(ren, &s);
+		SDL_SetTextureAlphaMod(custom_ending_tex, a);
+		SDL_RenderTexture(ren, custom_ending_tex, nullptr, &mid);
+	};
 	auto draw_dural_wide = [&](const SDL_FRect &all, const SDL_FRect &mid) {
 		const video::DuralWide &dw = game.view.dural_wide;
 		if (!dw.on || dw.px.size() != size_t(video::WIDE_W) * video::WIDE_H || all.x + all.w <= mid.x + mid.w + 0.5f) return;
@@ -4037,6 +4162,7 @@ int main(int argc, char **argv)
 			} else SDL_RenderTexture(ren, tex_above, nullptr, &mid);
 		}
 		if (!fc_drawn) draw_dural_wide(all, mid);
+		draw_custom_ending(all, mid);
 		if (hud) draw_hud_flags(mid);
 		if (crt) {
 			SDL_SetRenderTarget(ren, nullptr);
@@ -5245,14 +5371,15 @@ int main(int argc, char **argv)
 		const bool dural = cfg.dural && board.profile->dural;
 		const bool one = board.profile == &m3::VF3_TB && cfg.tb_one;
 		const bool stage = cfg.online.stage_select;
-		online.identity = { board.profile->set, vf3net::online_version(VF3_VERSION) + (dural ? vf3net::DURAL_FLAG : "") + (one ? "+1v1" : "") + (stage ? "+stage" : ""), vf3net::content_hash(board), "" };   // (the online version, not the release's)
+		const std::string version = vf3net::online_version(VF3_VERSION) + game.files_mark();   // (the custom fighter's files and the added one's, if they're there)
+		online.identity = { board.profile->set, version + (dural ? vf3net::DURAL_FLAG : "") + (one ? "+1v1" : "") + (stage ? "+stage" : ""), vf3net::content_hash(board), "" };   // (the online version, not the release's)
 		online.game_name = board.profile->name;   // (the heading: the game being played)
 		online.own_dural = online.adapter.dural = dural;
 		online.own_stage = online.adapter.stage_select_on = stage;
 		// (Random and rooms across settings: the pool, the host's settings; and the flags of an older build's version
 		// this one plays its way: Dural's "+dural3", and v0.1.16-alpha's "+dural2" / Team Battle's "+dural" with that version's patches)
 		online.tb = board.profile == &m3::VF3_TB;
-		online.pool = vf3net::pool_version(vf3net::online_version(VF3_VERSION));
+		online.pool = vf3net::pool_version(version);
 		online.accepts = { "stage" };
 		if (online.tb) online.accepts.push_back("1v1");
 		if (board.profile->dural) {   // (this one's flag first; then v0.1.16-alpha's, played with its patches: legacy_dural_flag)
@@ -5355,6 +5482,32 @@ int main(int argc, char **argv)
 		p.items.push_back({ "HIDDEN CHARACTERS", tr::G_ROSTER_HELP,
 			[&] { return std::string(cfg.full_roster ? tr::YES : tr::NO); },
 			[roster_flip](int) { roster_flip(); }, roster_flip });
+		// The custom fighter (docs/fv2-custom-fighter.md), and only where he can be: Revision A
+		if (board.profile == &m3::FV2_REV_A) {
+			auto custom_flip = [&] {
+				if (game.emu_thread.joinable()) game.job_wait();   // (as above)
+				cfg.custom_fighter = !cfg.custom_fighter;
+				cfg_dirty = true;
+				online_ready = false;   // (the online version says which files he is made of)
+				game.set_custom_fighter(cfg.custom_fighter);
+				fprintf(stderr, "Versus > CUSTOM FIGHTER: %s\n", cfg.custom_fighter ? "yes" : "no");
+			};
+			p.items.push_back({ "CUSTOM FIGHTER", "One more cell at the end of the row: a fighter of your own, from fv2-custom-body.dat beside settings.ini. From the next time a fighter is chosen.",
+				[&] { return std::string(cfg.custom_fighter ? tr::YES : tr::NO) + (cfg.custom_fighter && board.fighter_body.parts.empty() ? " (no file)" : ""); },
+				[custom_flip](int) { custom_flip(); }, custom_flip });
+			// And the added one (docs/fv2-kumachan.md)
+			auto kumachan_flip = [&] {
+				if (game.emu_thread.joinable()) game.job_wait();   // (as above)
+				cfg.kumachan = !cfg.kumachan;
+				cfg_dirty = true;
+				online_ready = false;   // (likewise)
+				game.set_kumachan(cfg.kumachan);
+				fprintf(stderr, "Versus > KUMACHAN: %s\n", cfg.kumachan ? "yes" : "no");
+			};
+			p.items.push_back({ "KUMACHAN", "The bear of the first game, one more cell at the end of the row, from fv2-kumachan.dat beside settings.ini. From the next time a fighter is chosen.",
+				[&] { return std::string(cfg.kumachan ? tr::YES : tr::NO) + (cfg.kumachan && board.fighter_added.record == 0 ? " (no file)" : ""); },
+				[kumachan_flip](int) { kumachan_flip(); }, kumachan_flip });
+		}
 		p.items.push_back(back_item());
 		return p;
 	};
@@ -5677,6 +5830,7 @@ int main(int argc, char **argv)
 		SDL_DestroyTexture(tex_below);
 		SDL_DestroyTexture(tex_above);
 		if (dural_tex) { SDL_DestroyTexture(dural_tex); dural_tex = nullptr; }   // (made again when next drawn)
+		if (custom_ending_tex) { SDL_DestroyTexture(custom_ending_tex); custom_ending_tex = nullptr; }
 		if (tex_pano) { SDL_DestroyTexture(tex_pano); tex_pano = nullptr; pano_w = pano_h = 0; }   // (the free camera's sky: made again when next drawn)
 		if (device) dc_ending.textures_lost();   // (the Dreamcast ending's: sent again by its pump, from the pixels it keeps)
 		make_2d(tex_below, video::WW, video::HT);
@@ -6742,6 +6896,10 @@ int main(int argc, char **argv)
 							for (uint8_t b : { uint8_t(0xA0), uint8_t(0x00), uint8_t(0x01) }) board.midi.push_back(b);   // (the game's music stopped)
 							int who = dc_chara >= 0 ? dc_chara : board.fv2_chara(1);
 							if (const char *e = getenv("VF3_ENDING_CHARA")) who = atoi(e);
+							const m3::Model3::FighterPack::Face *his = board.fv2_own_ending(who);   // (the custom fighter's, or Kumachan's)
+							dc_ending.own_px = his ? &his->px : nullptr;
+							dc_ending.own_w = his ? his->w : 0;
+							dc_ending.own_h = his ? his->h : 0;
 							dc_ending.begin(who, getenv("VF3_ENDING_FROM") ? atof(getenv("VF3_ENDING_FROM")) : 0.0, stderr);
 						}
 					}
@@ -7306,6 +7464,7 @@ int main(int argc, char **argv)
 	SDL_DestroyTexture(tex_below);
 	SDL_DestroyTexture(tex_above);
 	if (dural_tex) SDL_DestroyTexture(dural_tex);
+	if (custom_ending_tex) SDL_DestroyTexture(custom_ending_tex);
 	SDL_DestroyRenderer(ren);
 	SDL_DestroyWindow(win);
 	marker_done(true);

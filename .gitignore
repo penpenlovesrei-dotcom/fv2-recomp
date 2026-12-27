@@ -18,3 +18,7 @@ functions/
 /*-recomp/
 # the lobby's address (one line): the builds read it, git never has it
 .lobby-url
+# the custom fighter's files and Kumachan's, made by the player (docs/fv2-custom-fighter.md, docs/fv2-kumachan.md): Sega's data is in them
+/fv2-custom-body.dat
+/fv2-custom-fighter.dat
+/fv2-kumachan.dat

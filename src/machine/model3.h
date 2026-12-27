@@ -15,6 +15,7 @@
 #include <deque>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace m3 {
@@ -258,6 +259,68 @@ public:
 	// Off (on == false) is the same walk the other way round: what this port wrote is what is read, and
 	// Sega's own three instructions go back, which closes the row again (Game > Hidden fighters).
 	int unlock_roster(bool on = true);
+	// The same row for Revision A when it goes on further: last is its last cursor, 13 as above, 14 or 15 with the
+	// fighters below -- id 12 made its own, and the added one, who takes the last cell (added_id: his id, or -1) -- and 0
+	// for Sega's own row. 1 if it wrote just now, 0 if there was nothing to do, -1 for another game.
+	int fv2_select_row(int last, int added_id = -1);
+	// Id 12 made a fighter of its own (fv2_custom_fighter.cpp, docs/fv2-custom-fighter.md): its own copies of what it
+	// shares with Kuhn, and another body, if one was loaded. Data only, so the native code stays good. Called
+	// again and again, as the roster is; false puts Sega's record back. 1 if it wrote just now, 0 if there was
+	// nothing to do or it isn't the moment, -1 for another game, -2 if a place it needs isn't empty.
+	int fv2_custom_fighter(bool on);
+	bool fv2_custom_on() const;   // he is in
+	// The ending's last page, when it is his: how much of his own picture to show over it, 0 to 255; and, once a
+	// frame, the page held for as long as the picture stays. (The added fighter's below too: which picture is said.)
+	int fv2_custom_ending() const;
+	void fv2_custom_ending_hold();
+	// What he is, from two files the player makes, none of it the port's: his body and its textures
+	// (tools/fv2/mk_custom_body.py); his moves, commands and noises, from the player's own Saturn disc
+	// (tools/fv2/mk_saturn_pack.py). fv2_custom_fighter puts them in and takes them out; the board's CROM is changed
+	// in memory only.
+	struct FighterPack {
+		struct Part { uint32_t slot, first, radius; };   // (the body's: where it hangs, its first word of polygons)
+		std::vector<Part> parts;
+		std::vector<uint32_t> polygons;
+		struct Block { uint32_t at; std::vector<uint32_t> words; };   // (places the game leaves empty)
+		struct Change { uint32_t at, from, to; };
+		std::vector<Block> blocks;
+		struct Copy { uint32_t from, to, words, sum; };   // (what is the game's own in a block: read from its memory)
+		struct Face { int w = 0, h = 0; std::vector<uint32_t> px; };   // 0xAABBGGRR
+		std::vector<Change> changes;
+		std::vector<Copy> copies;
+		Face face, ending;   // (the select screen's: video/fv2_custom_cell.h; the ending's last picture, or none)
+		std::vector<std::vector<uint8_t>> samples;   // signed 8-bit; the game asks for one with A0 7F <number>
+		uint32_t rate = 0, crc = 0;
+		bool refused = false, in_rom = false, copied = false;
+	};
+	FighterPack fighter_pack, fighter_body;
+	// The picture of the one who won, if he has one of his own; and what his id gives, of either fighter
+	const FighterPack::Face *fv2_ending_shown() const;
+	const FighterPack::Face *fv2_own_ending(int id) const;
+	// One fighter more, on an id the game never uses (fv2_added_fighter.cpp, docs/fv2-kumachan.md). All he is comes from
+	// one file the player makes (tools/fv2/mk_kumachan.py), nothing of it in the port. Some of what it changes is code,
+	// so the caller makes the native code again when it wrote. Called again and again, as the roster is; false takes him
+	// out, once neither fighter is him. 1 if it wrote just now, 0 if there was nothing to do or it isn't the moment,
+	// -1 for another game, -2 if a place it needs isn't what the file was made for (said once, and he is left out).
+	struct AddedFighter {
+		struct Block { uint32_t space, at; std::vector<uint32_t> words; };   // (0 RAM or CROM, 1 culling RAM, 2 polygon RAM)
+		uint32_t id = 0, ready_at = 0, ready = 0, record = 0, sega_record = 0, own_record = 0, crc = 0;
+		std::vector<Block> blocks;
+		std::vector<FighterPack::Change> changes;
+		FighterPack::Face face, ending;
+		bool refused = false, in_rom = false;
+	};
+	AddedFighter fighter_added;
+	bool load_added_fighter(const std::string &path, std::string &why);
+	int fv2_added_fighter(bool on);
+	bool fv2_added_on() const;   // he is in
+	void fv2_added_rom(bool on);
+	bool load_fighter_pack(const std::string &path, FighterPack &into, std::string &why);   // (why: "none" if there is no such file)
+	void fighter_pack_rom(bool on);
+	int fighter_pack_put(FighterPack &pack, bool on);
+	int fv2_custom_body(bool on);
+	// Where his body's polygons are in polygon RAM, first word and end (0, 0: not there), for the renderer's reflections
+	std::pair<uint32_t, uint32_t> custom_body_polygons() const;
 	// ---- Fighting Vipers 2's TRAINING STAGE (index 0, TEST; both releases) ----
 	// VF3_STAGE=<n>: the arena, whichever of the game's roads asks for one. Patches CODE in RAM, so it is called as
 	// unlock_roster is, and answers as it does: 1 wrote, 0 nothing to write, -1 not this game. Not for online matches.

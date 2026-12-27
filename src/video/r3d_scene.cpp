@@ -130,6 +130,7 @@ void SceneBuilder::build(const m3::Model3 &board, Scene &scene)
 	cull_hi = board.cull_hi.data();
 	poly = board.poly_ram.data();
 	vrom = reinterpret_cast<const uint32_t *>(board.vrom.data());
+	std::tie(shiny_from, shiny_to) = board.custom_body_polygons();   // (0, 0 but with the custom fighter: draw_model)
 	// Step 1.5 and later put two more words at the start of every culling node and hold vertices and texture NP
 	// with more fraction bits (r3d_scene.h)
 	node_shift = board.stepping > 0x10 ? 2 : 0;
@@ -330,6 +331,45 @@ void SceneBuilder::node(uint32_t addr)
 	chain.resize(base);
 }
 
+namespace {
+
+// Fighting Vipers 2's custom fighter is chrome (docs/fv2-custom-fighter.md): his textures but the contoured one, his
+// emblem, are pictures of what is around him, and where a corner reads them goes with the way it faces the eye. The
+// game has nothing that does it, so it is done here, on the picture's side: the board's memories don't change, and
+// two of him in a match don't share a thing. The sum is the one Virtua Fighter 3 has for Dural (0x4A950 in the Team
+// Battle's program): the ray from the eye, mirrored by the surface, against the line of sight.
+Meshes reflected(const std::vector<Mesh> &from, const Mat4 &to_view)
+{
+	auto out = std::make_shared<std::vector<Mesh>>(from);
+	const float *M = to_view.m;
+	auto unit = [](float *v) {
+		const float l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+		if (l > 0) for (int k = 0; k < 3; k++) v[k] /= l;
+		return l > 0;
+	};
+	for (Mesh &mesh : *out) {
+		if (!mesh.textured || mesh.alpha_test) continue;
+		for (Vertex &v : mesh.verts) {
+			float eye[3], n[3];
+			for (int r = 0; r < 3; r++) {
+				eye[r] = M[r] * v.pos[0] + M[4 + r] * v.pos[1] + M[8 + r] * v.pos[2] + M[12 + r];
+				n[r] = M[r] * v.normal[0] + M[4 + r] * v.normal[1] + M[8 + r] * v.normal[2];
+			}
+			if (!unit(eye) || !unit(n)) continue;
+			const float d = std::min(eye[0] * n[0] + eye[1] * n[1] + eye[2] * n[2], -0.05f);
+			float ray[3];
+			for (int r = 0; r < 3; r++) ray[r] = eye[r] - 2 * d * n[r];
+			ray[2] += 1;   // (the line of sight goes towards -z here)
+			if (!unit(ray)) continue;
+			v.uv[0] = 0.5f + 0.5f * ray[0];
+			v.uv[1] = 0.5f - 0.5f * ray[1];
+		}
+	}
+	return out;
+}
+
+} // namespace
+
 void SceneBuilder::node_one(uint32_t addr)
 {
 	// (and at most NODE_BUDGET a scene: nodes that lead back to themselves, a cycle through children or a LOD's two
@@ -506,6 +546,8 @@ void SceneBuilder::draw_model(uint32_t addr)
 	} else {
 		m.meshes = parse(data, true);
 	}
+	if (addr >= shiny_from && addr < shiny_to)
+		m.meshes = reflected(*m.meshes, cur);
 	// (the marker under the notice: parsed as ever, the vertices it leaves for the next model kept, then left out;
 	// only as known, one untextured triangle)
 	if (hidden_marker[0] && (addr == hidden_marker[0] || addr == hidden_marker[1]) && m.meshes->size() == 1 &&

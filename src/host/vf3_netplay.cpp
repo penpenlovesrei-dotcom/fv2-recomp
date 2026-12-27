@@ -62,11 +62,16 @@ uint64_t content_hash(m3::Model3 &b)
 	const bool hidden = !b.free_play_text.empty(), dural = b.dural_on(), offline = b.dural_offline, legacy = b.dural_legacy;
 	if (hidden) b.show_free_play_text();
 	if (dural) b.set_dural(false);   // (Play as Dural's patches aside: online plays without them)
+	const bool pack = b.fighter_pack.in_rom || b.fighter_body.in_rom;   // (the custom fighter's too: the online version says which files)
+	if (pack) b.fighter_pack_rom(false);
+	b.fv2_added_rom(false);   // (and the added one's)
 	uint64_t h = 0;
 	for (const std::vector<uint8_t> *v : { &b.crom, &b.banked, &b.vrom, &b.sound_rom, &b.samples })
 		h = h * 0x100000001B3ull ^ vfnet::hash64(v->data(), v->size());
 	if (hidden) b.hide_free_play_text();
 	if (dural) b.set_dural(true, offline, legacy);
+	if (pack) b.fighter_pack_rom(true);
+	b.fv2_added_rom(true);
 	return h;
 }
 

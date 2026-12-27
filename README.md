@@ -439,6 +439,14 @@ is borrowed between them: from your `fvipers2` set alone, or from the package al
 [yakuza/README.md](yakuza/README.md). The menu is the same page either way, every row of it: the first
 release's own addresses were measured on its own program, rather than Revision A's being pointed at it.
 
+**A fighter of your own**, from your `fvipers2` set (Revision A) and off unless asked for: the second Kuhn, which
+nothing in the game reaches, given its own data, and a body and moves read from two files the player makes.
+`--custom-fighter`, or Versus > CUSTOM FIGHTER: [docs/fv2-custom-fighter.md](docs/fv2-custom-fighter.md).
+
+**Kumachan**, the bear of the first game, likewise: on the id this one names KUMA and never uses, with his moves read
+from the player's own Saturn disc into a file the player makes. With or without the fighter above. `--kumachan`, or
+Versus > KUMACHAN: [docs/fv2-kumachan.md](docs/fv2-kumachan.md).
+
 ## Credits
 
 Built on MAME's work: the 68000 core (Olivier Galibert), the SCSP and its DSP (ElSemi, R. Belmont) and the Model 3

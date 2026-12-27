@@ -91,6 +91,7 @@ struct fv2_dc_ending
 	{
 		std::vector<uint32_t> px;   // kept until the end: a renderer that loses its textures is given them again
 		int w = 0, h = 0;
+		float size = 1;             // (how large it is shown, against its own pixels)
 		SDL_Texture *tex = nullptr;
 	};
 	enum { P_GROUND, P_TITLE, P_CREDITS, P_COPY = P_CREDITS + BLOCKS, P_ILLUS = P_COPY + COPY,
@@ -100,6 +101,10 @@ struct fv2_dc_ending
 	bool ready = false;             // every picture any character may need is there
 	bool want = false;              // the player's choice, the ENDING line
 	int chara = 0;
+	// Another last picture than the disc's: the custom fighter's (docs/fv2-custom-fighter.md), which fills the screen.
+	// Set before begin; its pixels stay where they are, and are there until the end.
+	const std::vector<uint32_t> *own_px = nullptr;
+	int own_w = 0, own_h = 0;
 
 	~fv2_dc_ending() { stop_reading(); }   // (the textures go with the renderer)
 
@@ -279,7 +284,7 @@ struct fv2_dc_ending
 		auto put = [&](int i, float x, float y, float s = 1) {
 			const picture *p = i < int(pics.size()) ? &pics[size_t(i)] : nullptr;
 			if (!p || !p->tex) return;
-			const SDL_FRect r = { mid.x + x * k, mid.y + y * ky, float(p->w) * s * k, float(p->h) * s * ky };
+			const SDL_FRect r = { mid.x + x * k, mid.y + y * ky, float(p->w) * p->size * s * k, float(p->h) * p->size * s * ky };
 			SDL_RenderTexture(ren, p->tex, nullptr, &r);
 		};
 		auto black = [&](double a) {
@@ -302,7 +307,7 @@ struct fv2_dc_ending
 			if (const int d = int(std::floor(t)) - T_FINAL; d > 0) {
 				const float s = d < 8 ? float(8 - d) : 1.0f;
 				const picture &p = pics[P_FINAL];
-				put(P_FINAL, W / 2 - float(p.w) * s / 2, H / 2 - float(p.h) * s / 2, s);
+				put(P_FINAL, W / 2 - float(p.w) * p.size * s / 2, H / 2 - float(p.h) * p.size * s / 2, s);
 			}
 		}
 		if (t > T_BLACK) black((t - T_BLACK) / FADE);
@@ -336,7 +341,12 @@ private:
 			std::string why;
 			const std::string f = file_of(i, chara);
 			picture &p = got[size_t(i)];
-			if (!read_png(f.c_str(), p.px, p.w, p.h, why)) {
+			if (i == P_FINAL && own_px && own_w > 0) {
+				p.px = *own_px;
+				p.w = own_w;
+				p.h = own_h;
+				p.size = W / float(own_w);
+			} else if (!read_png(f.c_str(), p.px, p.w, p.h, why)) {
 				trouble += (trouble.empty() ? "" : "; ") + f + " " + why;
 				p.px.clear();
 				continue;
