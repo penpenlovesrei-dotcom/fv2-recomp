@@ -1,127 +1,107 @@
-<p align="center"><img src="assets/icon/icon.png" alt="Virtua Fighter 3 Recomp" width="160"></p>
+<p align="center"><img src="assets/icon/icon.png" alt="Fighting Vipers 2 Recomp" width="160"></p>
 
-<h1 align="center">Virtua Fighter 3 Recomp</h1>
+<h1 align="center">Fighting Vipers 2 Recomp</h1>
 
-<p align="center"><b>Virtua Fighter 3 (SEGA, arcade, Model 3, 1996) as a native PC game: the game's own PowerPC
-program, recompiled to native code, with render scales up to 6x, widescreen and ultrawide, smooth motion up to 120
-pictures a second and the 3D on the GPU.</b></p>
+<p align="center"><b>Fighting Vipers 2 (SEGA, arcade, Model 3 Step 2.0, 1998) as a native PC game: the game's own
+PowerPC program, recompiled to native code, with render scales up to 6x, widescreen and ultrawide, smooth motion up
+to 120 pictures a second and the 3D on the GPU.</b></p>
 
 <p align="center">
-  <a href="https://github.com/mr-finster/vf3-recomp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mr-finster/vf3-recomp?label=release"></a>
+  <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/penpenlovesrei-dotcom/fv2-recomp?label=release"></a>
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%2F%20Steam%20Deck-informational">
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows-informational">
 </p>
 
 <p align="center">
-  <a href="https://vf3-recomp.pages.dev/">Play</a> ·
-  <a href="https://github.com/mr-finster/vf3-recomp/releases/latest">Download</a> ·
-  <a href="https://youtu.be/hqvoalzgnNU">Trailer</a> ·
+  <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/releases/latest">Download</a> ·
+  <a href="https://youtu.be/AcMwLNCbQ5U">Video</a> ·
   <a href="#status">Status</a> ·
   <a href="#controls">Controls</a> ·
-  <a href="https://github.com/mr-finster/vf3-recomp/issues">Report a bug</a>
+  <a href="#what-this-branch-adds">What this branch adds</a> ·
+  <a href="#documents">Documents</a> ·
+  <a href="https://github.com/penpenlovesrei-dotcom/fv2-recomp/issues">Report a bug</a>
 </p>
 
 <p align="center">
-  <a href="https://vf3-recomp.pages.dev/img/montage.jpg"><img src="https://vf3-recomp.pages.dev/img/montage.jpg" alt="Virtua Fighter 3 Recomp in widescreen at 3x with 2x antialiasing: fights on six stages" width="800"></a>
-</p>
-
-<p align="center">
-  <a href="https://youtu.be/hqvoalzgnNU"><img src="https://img.youtube.com/vi/hqvoalzgnNU/hqdefault.jpg" alt="Watch the trailer" width="560"></a>
-  <br><sub>Trailer (click to watch on YouTube)</sub>
+  <a href="https://youtu.be/AcMwLNCbQ5U"><img src="https://img.youtube.com/vi/AcMwLNCbQ5U/hqdefault.jpg" alt="Watch it in motion on YouTube" width="560"></a>
+  <br><sub>Fighting Vipers 2 Recomp in motion (click to watch on YouTube)</sub>
 </p>
 
 > [!IMPORTANT]
-> No game files are included: no ROMs and nothing made from them. You need your own dump of the game as MAME's
-> `vf3` set (`vf3.zip`, Revision D). It is read on your computer, and the game's program is recompiled there each
-> time it starts. An unofficial fan project, not made, approved or supported by SEGA, and not affiliated with it.
+> No game files are included: no ROMs and nothing made from them. You need your own dump of the game, as MAME's
+> `fvipers2` set (`fvipers2.zip`, Japan Revision A) or as the `fv2.par` archive SEGA's own *Yakuza* games carry.
+> It is read on your computer, and the game's program is recompiled there each time it starts. An unofficial fan
+> project, not made, approved or supported by SEGA, and not affiliated with it.
+
+> [!NOTE]
+> This is a fork of **[Virtua Fighter 3 Recomp](https://github.com/mr-finster/vf3-recomp)** by Mr Finster, which is
+> where the engine, the recompiler and the Model 3 work come from. This repository's own subject is **Fighting
+> Vipers 2**: the Step 2.0 board, that game's own ROM, and everything the fork has added around it. The same binary
+> still runs Virtua Fighter 3 (`--game vf3`) -- for that game, go upstream, which is where its releases and its
+> support are.
+
+This branch, `fv2-yakuza-stable34`, is the fork's stable line: the latest package, `fv2-stable-3.5`, is tagged on it,
+and what came after (the Dreamcast's training stage and ending, Pepsiman and Kumachan) is in its source only for now,
+until the next package.
 
 ## About
 
-Virtua Fighter 3 Recomp runs the game's own program, for the board's PowerPC 603e, recompiled to native code
-(ARM64 or x86-64) from your ROM each time it starts, and checked frame for frame against its own interpreter, which
-is itself frame-identical to the Supermodel reference on every scripted run (the attract mode, all twelve
-fighters, a versus match and the test menu: 173,000 frames). The rest of the Model 3 board is this port's own
-code: the board itself (memory map, IRQs, the 53C810 SCSI controller's DMA, the JTAG chain, EEPROM, inputs), the
-tile generator and the Real3D Pro-1000 (a scene builder and two renderers: on the CPU, and on the GPU with
-SDL_GPU, the same picture, checked against each other when the game starts); the sound board's 68000 and two SCSPs
-run on MAME's code as Virtua Fighter 2 Recomp has it. Supermodel's source, GPL, was read for its documentation of
-the hardware; none of its code is in this one.
+Fighting Vipers 2 Recomp runs the game's own program, for the board's PowerPC 603e, recompiled to native code from
+your ROM each time it starts. The rest of the Model 3 Step 2.0 board is the port's own code: the board itself (memory
+map, IRQs, the MPC106 bridge, the JTAG chain, the 315-5881 security chip, EEPROM, inputs), the tile generator and the
+Real3D Pro-1000 with two renderers (on the CPU, and on the GPU with SDL_GPU); the sound board's 68000 and two SCSPs
+run on MAME's code.
+
+The game's program is a gzip in the CROM that its own boot stub unpacks to RAM, so nothing was added to the boot path:
+the PowerPC unpacks it, and the recompiler builds from the image. Every difference between Virtua Fighter 3's Step 1.0
+board and this game's Step 2.0 one, and what was measured to settle each, is in
+[docs/step2-fvipers2.md](docs/step2-fvipers2.md).
 
 ## Status
 
 | Area | State |
 | --- | --- |
-| The PowerPC program, recompiled to native code | Working: identical to the interpreter on every frame checked |
-| Board, tile generator, Real3D (CPU renderer) | Working: the pictures match the reference's, but for the differences below |
-| The 3D on the GPU (Display > 3D renderer: Auto, GPU or CPU) | Working on Metal (Apple M4 Max: 120 pictures a second at 4x and 6x) and Vulkan (checked against the CPU's picture as the game starts); Direct3D 12 (an RTX 3070 Laptop, #4). On Windows the GPU renderer starts on Vulkan for every card (Direct3D 12 was far slower on some AMD and NVIDIA cards), Direct3D 12 if Vulkan fails or as chosen in Display > Graphics driver. Direct3D 12 that draws nothing falls back to Vulkan, and any difference or error to the CPU |
-| Sound board (68000, two SCSPs) | Working: against the reference's on the same inputs, every song of the sound test within 0.2 dB of it in each band over the song (MAME's SCSP, with the reference's VF3 tunings: its timers, FM depth and pitch LFO depth), the voices bit-identical |
-| Render scale up to 6x, antialiasing, widescreen and ultrawide, smooth motion | Working. Widescreen: the fights see more to the sides, and the stages' backgrounds carry on from the game's own panoramas |
-| Menu, keyboard and gamepads, two players, the arcade's settings, screen filters | Working |
-| Portable mode, your own ROM folder | Working |
-| macOS, Windows, Linux / Steam Deck | macOS (Apple silicon) and the Steam Deck: the downloads working, a steady 60 pictures a second on the Deck; Windows tested under Wine; Intel Macs not yet tried (the Mac build is universal) |
-| Online play | Experimental: rollback netplay with room codes, no setup (see [Online play](#online-play-experimental)) |
-| Virtua Fighter 3 Team Battle (`vf3tb`) | Working, online too (see [Team Battle](#team-battle)) |
+| The PowerPC program, recompiled to native code | Working: checked against the interpreter frame for frame |
+| Board, tile generator, Real3D (CPU and GPU renderers) | Working |
+| The pictures themselves | **Not compared with a reference**: what gets drawn is this port's own code |
+| Sound board (68000, two SCSPs) | Plays, and has **not** been compared with a reference for this game |
+| Render scale up to 6x, antialiasing, widescreen and ultrawide, smooth motion | Working, in the attract and in a fight |
+| Menu, keyboard and gamepads, two players, screen filters, portable mode, your own ROM folder | Working |
+| Packages | **Windows only** |
+| Online play | Not for this game in this build: the menu says so, and sends you to Virtua Fighter 3 for it |
 
-**This is an alpha.** Please report anything that looks or plays differently from the arcade in
-[Issues](https://github.com/mr-finster/vf3-recomp/issues), with the `log.txt` from the game's data folder.
-
-Known issues: Shun's stage water is the game's own low-resolution
-2D art up close.
-
-Known differences from the reference's pictures: textures far away are softer (the Real3D's own mipmap level choice,
-as Supermodel's New3D documents it, where the reference build used OpenGL's).
+Please report anything that looks or plays differently from the arcade in
+[Issues](https://github.com/penpenlovesrei-dotcom/fv2-recomp/issues), with the `log.txt` from the game's data folder.
 
 ## Play
 
 | System | Download |
 | --- | --- |
-| macOS 11+ (Apple silicon and Intel) | `VirtuaFighter3Recomp-mac.zip` |
-| Windows 10 or 11 (64-bit) | `VirtuaFighter3Recomp-windows.zip` |
-| Linux / Steam Deck (x86-64) | `VirtuaFighter3Recomp-deck.tar.gz` |
-| Linux on ARM (ARM64: a Raspberry Pi 5; Ubuntu 22.04, Debian 12, Raspberry Pi OS bookworm or newer), unpacked and run as the x86-64 Linux one | `VirtuaFighter3Recomp-linux-arm64.tar.gz` |
+| Windows 10 or 11 (64-bit) | `FightingVipers2-windows.zip` |
 
-**Mac and Windows**
+1. Unzip it anywhere (not inside Program Files).
+2. Run `FightingVipers2.exe`.
+3. Choose your `fvipers2.zip` -- or the `fv2.par` out of a *Yakuza* game -- when it asks. A copy is kept, so you
+   only do this once.
 
-1. Unzip it (Mac: move **Virtua Fighter 3 Recomp** to Applications; Windows: the VirtuaFighter3 folder anywhere, not inside Program Files).
-2. Open it (Windows: `VirtuaFighter3.exe`).
-3. Choose your `vf3.zip` when it asks. A copy is kept, so you only do this once.
+**Out of a Yakuza game.** Three of SEGA's own games carry Fighting Vipers 2 whole, as `fv2.par`: *Yakuza Kiwami 2*,
+*Like a Dragon Gaiden: The Man Who Erased His Name* and *Like a Dragon: Pirate Yakuza in Hawaii* (the two *Like a
+Dragon* games at `pre3/image/fv2.par`, with `pre3/image/SOUND/fv2.acb` and `fv2.awb` beside it). The archive is known
+by the hashes of its ROM regions, not by the game it came out of, and one this build does not know is refused with a
+reason. That copy is the game's **first release**, and it carries no sound ROMs at all: the sound is CRI's own bank,
+which the port reads and plays in the sound board's place -- the music, the effects and the voices. The two ways of
+playing stand apart and nothing is borrowed between them: your `fvipers2` set alone, or the package alone. The menu
+is the same page either way. [yakuza/README.md](yakuza/README.md).
 
-**Steam Deck**
+**Your own ROM folder:** `--roms <folder>`, the environment variable `VF3_ROMS`, or `roms_folder = <folder>` in
+`settings.ini` (the command line wins, then `VF3_ROMS`, then `settings.ini`). The game looks there first and only
+reads it; `log.txt` names the folder it used.
 
-1. Copy the download to the Deck (e.g. Downloads) and unpack it there: in Desktop Mode, right-click it in the file
-   manager > Extract > Extract archive here. (Unpacking on Windows, or copying the folder through a USB stick, can
-   lose the files' permissions, and then nothing launches.)
-2. Put your `vf3.zip` in the `VirtuaFighter3/roms` folder.
-3. Desktop Mode: Steam > Games > Add a Non-Steam Game to My Library > Browse, set the file type filter to "All
-   files", pick the `vf3` file in the VirtuaFighter3 folder, Add Selected Programs. In its Properties, set Start In
-   to the VirtuaFighter3 folder (e.g. `/home/deck/Downloads/VirtuaFighter3/`), and under Compatibility leave "Force
-   the use of a specific Steam Play compatibility tool" off: it's a native Linux game, and Proton stops it launching.
-4. Back in Game Mode, launch it from your Library with the default Gamepad layout.
-
-The Windows download also runs on the Deck under Proton (add `VirtuaFighter3.exe` instead, with Proton forced on),
-but the native Linux build above is the one to use. The Deck package also keeps a copy of your `vf3.zip` in your
-user data folder, so an update unpacked into a new folder doesn't ask for it again.
-
-On another x86-64 Linux PC: unpack it anywhere, put `vf3.zip` in its `roms` folder and run `VirtuaFighter3.sh`.
-
-**Portable mode:** put a file named `portable.txt` next to the program (Windows: beside `VirtuaFighter3.exe`; Mac:
-beside the app, in the same folder), or in the folder above it, and the game keeps everything in that folder: settings, saves, screenshots,
-`log.txt` and the copy of your `vf3.zip` (in its `roms` folder), with nothing in your user data folder (`%APPDATA%`,
-`~/Library/Application Support`). The Linux / Steam Deck build keeps everything in its folder already.
-
-**Your own ROM folder** (e.g. Batocera's `/userdata/roms/ports/vf3`, or any folder an update won't touch): start the
-game with `--roms <folder>` (or `--roms=<folder>`), set the environment variable `VF3_ROMS`, or add
-`roms_folder = <folder>` to `settings.ini`; the command line wins, then `VF3_ROMS`, then `settings.ini`. `~` is your
-home folder, and a relative path in `settings.ini` is from its folder. The game looks there first for `vf3.zip` and
-only reads it (no copy is kept anywhere else); `log.txt` names the folder it used. If the zip isn't there, the log
-says where it looked and the game carries on as without the option; a zip you then choose with the file picker is
-copied into your ROM folder, so the next start finds it there. Examples: Windows `VirtuaFighter3.exe --roms "D:\ROMs\vf3"`;
-Mac `open "Virtua Fighter 3 Recomp.app" --args --roms ~/ROMs/vf3`; Linux / Batocera
-`./VirtuaFighter3.sh --roms /userdata/roms/ports/vf3`.
+**Portable mode:** a file named `portable.txt` beside the program, or in the folder above it, keeps everything in
+that folder -- settings, saves, screenshots, `log.txt` and the copy of your ROM -- with nothing in `%APPDATA%`.
 
 > [!NOTE]
-> The Mac and Windows builds aren't signed. On macOS, open it once, close the message, then System Settings >
-> Privacy & Security > Open Anyway. On Windows, if SmartScreen warns, choose More info > Run anyway.
+> The Windows build isn't signed. If SmartScreen warns, choose More info > Run anyway.
 
 ## Controls
 
@@ -135,7 +115,7 @@ Change them in the menu (<kbd>Esc</kbd>, or View / Select on a pad).
 | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> | Player 2: move |
 | <kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>,</kbd> | Player 2: guard, punch, kick, escape |
 | <kbd>2</kbd> | Player 2: start |
-| <kbd>5</kbd> <kbd>6</kbd> | Coins (Arcade play style) |
+| <kbd>5</kbd> <kbd>6</kbd> | Coins (Arcade play style: the PC one is always free play) |
 | <kbd>Esc</kbd> | The menu (a pad: View, L3 + R3, or the touchpad's click) |
 | <kbd>P</kbd> / <kbd>F3</kbd> | Pause / reset |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | Render scale / picture shape |
@@ -172,301 +152,80 @@ game's own camera), with the game's plain colour above and below it.
 | <kbd>R</kbd> | Y | Back to the game's camera |
 | <kbd>F4</kbd> | View + R3 | Leave |
 
-## Menu
+## What this branch adds
 
-- **Resume** and **Quit**.
-- **Display:** three pages, each shown on its row with what it's set to, and the free camera's On / Off:
-  - **Picture:** picture shape (fit the window, 4:3, 16:10, 16:9, 21:9), window size, fullscreen and (on Windows)
-    fullscreen mode, the HUD, Show FPS.
-  - **Quality:** render scale (up to 6x), antialiasing (2x, 3x), the 3D renderer and (on Windows) the graphics
-    driver, background filter, distant textures (sharp, or as the arcade's), smooth motion, V-Sync, frame limit.
-  - **Screen filter and colours:** screen filter (scanlines, CRT), CRT colours (an arcade monitor's, as
-    Supermodel's presets), brightness, gamma.
-  - **Free camera** (see [Free camera](#free-camera)).
+All of it on Fighting Vipers 2 only; Virtua Fighter 3 plays as upstream has it.
 
-  **Window size** makes the window a whole multiple of the arcade's 384 lines (1x 512 x 384 for the 4:3 picture,
-  2x 1024 x 768, up to 4x: as many as your screen holds; a wider picture shape makes it as wide as the shape), each
-  arcade line that many of your screen's: Render scale 1x with Window size 1x shows the arcade's 384 lines one to one,
-  Window size 2x with Render scale 1x doubles each of them. It's for playing in a window (fullscreen keeps it for
-  when you're back in one), sized in the window's pixels on a Mac's Retina screen too, and resizing the window by hand
-  sets it back to **Free**. The window's size, place, maximised and fullscreen are remembered from one start to the
-  next (handy for capturing it in OBS).
-  On Windows, fullscreen is a borderless window over the screen (a line taller than it, so no graphics driver takes
-  it for a game's own fullscreen): switching to fullscreen froze on AMD cards in the driver's exclusive fullscreen
-  (issue #7). **Fullscreen mode** (Windows only) switches to **Standard**, the old way, as does
-  `fullscreen_exclusive = 1` in settings.ini. A Mac (its green button too), Linux and the Steam Deck keep the system's
-  own fullscreen (`fullscreen_window = 1` gives them the borderless window).
-- **Sound:** volume, and the music's and the effects' own volumes.
-- **Game:** play style (PC: no boot screen, always free play; Arcade: the boot, coins and credits, its coin settings kept for it), reset, and **Version**: Virtua Fighter 3 or Team Battle (it asks first: the game restarts), or **Add Team Battle** while it has only one.
-- **Arcade settings:** difficulty, rounds to win, energy, stage select between two players, demo sound, country, and
-  the arcade's own service menu (its other settings, sound test, bookkeeping). A change restarts the game. Online
-  matches are always first to 3, whatever the rounds to win (vs player) here.
-  **Stage select** has the arcade's own options by name: **Off** (each two-player match on the game's next stage,
-  starting from a random one) or **Challenger** (the challenger picks the stage, so on every rematch
-  the loser picks, as Japanese arcades had it; the stage's Dural version is easiest with Menu > Cheats > Dural's stage). Team Battle also lists **Variable** and **Full**, the arcade's own, not yet known (no stage screen seen between two players).
-  **Stage select**'s Variable and Full were never seen to show a stage screen between two players. **CPU opponents'
-  order** is offline only: online never plays the computer.
-  **Debug mode** (issue #37, offline only): the arcade's hidden debug mode without its code: the CPU load, polygons, hits and damage on the screen; in a fight, P2 Guard held and P2 Start pause the game, P1 Start then runs a frame at a time, P1 Start with P2 Start held goes on.
-- **Controls:** each player's pad, keys and buttons (a key for two or three buttons at once: Button combinations, on the keys' page).
-- **Online:** a random opponent, host a match, join one, play by address, your name, input delay, the connection display (see below).
-- **Cheats:** **Dural on the select** and **Dural's stage** (see [Dural](#dural)).
+- **Modes on the menu's main page.** *Training*, a mode the board has not got: the round's clock stopped, both lives
+  coming back a moment after the last hit, no K.O., one pad picking both fighters and a column reading back what was
+  pressed and the damage it did. Its pause page is the Dreamcast's: CPU RANK hands the dummy to the game's own CPU,
+  with ARMOR RECOVERY and DEAD ([docs/MANNEQUIN-TRAINING-DREAMCAST.md](docs/MANNEQUIN-TRAINING-DREAMCAST.md)).
+  *Versus*, the board's own two-player game, with its page for the round's length, the number of rounds and the
+  hidden fighters.
+- **The Dreamcast's training stage**, read out of the Dreamcast program and drawn in the fights, its music, its walls
+  that break, and its even rounds where only the cylinder lies down: [docs/DECOR-TRAINING-DREAMCAST.md](docs/DECOR-TRAINING-DREAMCAST.md).
+  Its geometry is the Dreamcast disc's, so nothing of it is in this repository: the game reads it from a folder you
+  make from your own disc, named by `VF3_SCENE`. Without it, Training is in Marble Arena.
+- **The hidden fighters** (Game > Hidden fighters): Del Sol, Kuhn and B.M. on the select screen, the cursor's row
+  opened from ten faces to thirteen.
+- **The Dreamcast's ending** (Game > Ending: ARCADE or DREAMCAST): seventy seconds of the disc's credits and
+  illustrations at the end of an arcade ladder, then the game's own name entry or GAME OVER. It needs the disc's
+  pictures in `assets/menu-console/ending-dreamcast`, which are not in this repository; without them, the arcade's
+  ending plays.
+- **Pepsiman** (`--custom-fighter`, or Versus > CUSTOM FIGHTER), from your `fvipers2` set (Revision A) and off unless
+  asked for: the second Kuhn, which nothing in the game reaches, given a body and moves read from two files you make,
+  his moves from your own Saturn *Fighting Vipers* disc: [docs/fv2-custom-fighter.md](docs/fv2-custom-fighter.md).
+- **Kumachan** (`--kumachan`, or Versus > KUMACHAN), the bear of the first game, likewise, on the id this game names
+  KUMA and never uses, with or without Pepsiman: [docs/fv2-kumachan.md](docs/fv2-kumachan.md).
 
-The settings stay as you set them, as in Virtua Fighter 1 and 2 Recomp: if the computer can't keep up at a render
-scale, choose a lower one (F5).
+## Documents
 
-## Team Battle
-
-Virtua Fighter 3 Team Battle (MAME's `vf3tb`, 1997), three fighters a side, plays too. Either zip works:
-
-- **Have both?** Put `vf3tb.zip` beside your `vf3.zip`. Menu > Game > **Version** switches between them (it asks
-  first: the game saves and starts again in the other). Each keeps its own rankings and arcade settings.
-- **From a command line or a launcher:** `--game vf3` or `--game tb` starts Revision D or Team Battle for that run,
-  whatever Menu > Game > Version remembers (it isn't saved: the next start without it plays the remembered one).
-- **Only `vf3.zip`?** Menu > Game > **Add Team Battle** asks for your `vf3tb.zip`, copies it beside `vf3.zip` and
-  starts Team Battle. A split `vf3tb.zip` (only Team Battle's own ROMs) works beside `vf3.zip`; MAME's full one works
-  on its own.
-- **Press Start in a fight** to change the camera: the normal view, close behind your opponent, high behind you, and
-  from above (Team Battle's own feature).
-- **1 vs 1 or 3 vs 3:** Menu > Game > **Team Battle mode** is what Start begins (hold Up as you press Start for
-  3 vs 3 instead, or Down for 1 vs 1). A player joining plays the mode already on, and the intro follows it as the
-  arcade's does (its sunset in 3 vs 3).
-- **Online:** Team Battle plays only Team Battle (and Virtua Fighter 3 only Virtua Fighter 3).
-- **The CPU's teams** are new each time you play: the game's random numbers start somewhere new at each launch,
-  as on a cabinet that's been on all day.
-
-## Dural
-
-Menu > **Cheats** > **Dural on the select**: the boss, in a 13th spot past Kage, for either player (right from Kage,
-or left from Akira; Start held for her other colours). Her own picture on the grid and her profile, in both games.
-The arcade froze with her on Akira's stage: fixed here. Changing it restarts the game.
-
-Online, Dural is on the select for both players when either of them has her on (the other just sees her spot and
-needn't pick her; said as the match starts: Dural on, yours, theirs or both), so it no longer splits players. Against
-an older version, the match plays that version's choice (Revision D's from before v0.1.15-alpha's 2 Nov update, with her older
-patches, still only meets the same version). Against v0.1.16-alpha she's on too, played that version's way on both
-sides (said as "Dural on (older version's)"): two Durals' reflection as it was there, the gold 1P / chrome 2P glitch
-fixed in v0.1.17-alpha (issue #23) only between two players of v0.1.17-alpha or later.
-
-Menu > **Cheats** > **Dural's stage** (issue #22; Off or Guard: Start stays the game's own, so in Team Battle holding Start and picking with Punch or Kick still gives a stage's VF3 version, issue #36): on the stage screen (Stage select:
-Challenger), confirm a stage with that button for its Dural version. The arcade gives it only to the picker holding
-Start at the right second of the screen's timer (a count kept since power-on decides which), so holding Start till the
-timer runs out yourself, the arcade's own trick, works only about 1 time in 17 after the first match. The cheat holds
-Start for you and makes the pick at that second, at once or up to about 12 s later. Offline it always works. Online
-it's only your inputs, so your opponent needs nothing and sees the same stage, but about a third of the picks have no
-second left for it: the stage is then the plain one (a notice says so). The arcade's stage screen never gives the
-Dural version of two stages, the cave and Aoi's river, and the cheat leaves those plain too (issue #36), but for Team
-Battle's cave: its VF3 version, which the cheat picks there, looks the same as its Dural version.
-
-## Online play (experimental)
-
-Rollback netplay, as modern fighting games have it: your own inputs show at once (after the input delay), and the
-game quietly corrects the moment your opponent's arrive. Both players need **the same online version** (every release
-from v0.1.7-online-preview on plays the others, until one changes the game: its notes will say; a build of your own
-between releases plays only the same build) and **the same
-`vf3.zip`**; it tells you if not. Matches always play the PC way, free play, with the
-host's arcade settings (rounds, difficulty, energy). The stage is the game's own next one, as on an arcade cabinet
-that's been on all day: a random one for the first match, the game's order after it (or picked: **Stage select**,
-below). Each player uses their own Player 1 controls.
-
-**Stage select** (Online > Settings): On (the default) plays the arcade's stage screen (Challenger): the challenger
-picks the stage, so on every rematch the loser does. Off plays as above. This version turns it on once for everyone,
-at its first start; turned off after that, it stays off. It no longer splits players: a match plays
-the host's choice, and so does Team Battle's 1 vs 1 or 3 vs 3 (Dural: on when either player has her on; each player
-is told the match's settings as it starts). Random and room codes meet everyone on this version whatever their
-settings, and older versions' players this one can play their way. Against an older version the match plays that version's settings, when this one has
-them. It can't change while you're hosting, joining or playing.
-
-**Online matches are always first to 3**, as SEGA's tournaments and Japan's arcades play, whatever either player's
-Menu > Arcade settings > **Rounds to win (vs player)**, which is for playing offline. The host's game sets it for the
-match, so it's first to 3 against an older download of v0.1.15-alpha too when this one hosts.
-
-**A random opponent:** Menu > **Online** > **RANDOM**. It finds whoever else is looking, the nearest first (the
-best connection), and widens the search the longer you wait; **Stop** gives up. Play solo while you wait: the match
-takes over once it's found. After the match, **New opponent** looks again.
-
-**With a friend, by room code (anywhere: no setup, nothing to forward):**
-
-1. Both: Menu > **Online**. The first time, it asks your name (up to 10 letters, shown under your energy bar,
-   with your country's flag).
-2. One player: **HOST**. It shows a room code like `FR7-W25` (**Copy code** puts it on the clipboard): send it to
-   the other player.
-3. The other: **JOIN**, and type the code (or paste it). It joins by itself at the 6th letter; the steps on the screen
-   show how far it's got. Once you're both in, the game starts at its title screen: both press Start.
-
-On a controller the code and name screens show letters to pick with A (X deletes, Y pastes); on a keyboard just type.
-In a match, whoever loses is told to press Start for a rematch (as in the arcade, the winner plays on against the
-computer until they do). After leaving a match, **Play again** keeps the same code: the host opens it again and the other player joins it by itself.
-
-The games connect to each other directly whenever they can; when a network won't let them (phones' 5G, some
-office, school and hotel networks), the match goes through a relay (Cloudflare's) instead, automatically. The
-connection display says RELAY then (DIRECT otherwise). The room code only finds the other player: no game data goes through the
-lobby. The flags are the countries Cloudflare places each player's connection in (a VPN shows its own).
-
-**Play by address (the same network, or a VPN like Tailscale: no online service):** Menu > Online, then **Play by
-address** beside Settings. One player picks **Host by address** (it shows the address to give the other), the other
-**Join by address** and types it. **Port** sets the port (7700 unless you change it). From a command line or a
-launcher: `--host` (and `--port N`), or `--join ADDRESS` (with `:PORT` if not 7700), starts it as the game opens.
-
-**If it won't connect**
-
-- The Online screen says what went wrong in plain words, under **Couldn't connect**, and which step it got to:
-  check the code, and that the host is still hosting (a room closes when the host stops). **Try again** goes again.
-- **Firewalls:** the first time you host, allow the game when asked. Windows: if you dismissed it, Windows Security >
-  Firewall > Allow an app, tick Virtua Fighter 3 Recomp for **Private and Public**. Mac: System Settings > Network >
-  Firewall > Options: allow it; each new version of the (unsigned) Mac app may need allowing again. Also System
-  Settings > Privacy & Security > Local Network: on.
-- Hotel, school and public Wi-Fi often keep devices on the same network from seeing each other: the match goes
-  through the relay instead, by itself.
-
-**For the smoothest match**
-
-- A cable beats Wi-Fi. **Steam Deck:** turn off Wi-Fi power management (Settings > System > Developer Mode on, then
-  Settings > Developer > Enable Wi-Fi power management off): it holds packets back in bursts.
-- **Input delay** (Online > Settings): Auto uses as little as it can (none on a LAN, 1 frame almost anywhere else)
-  and accounts for slower machines: each side tells the other how much rollback it can run without a hitch (a Steam
-  Deck in a fight: none), and the other side's delay covers the rest, so neither side stutters. It keeps the game at
-  full speed against a far opponent with more delay instead (up to 15 frames). A short burst of ping is left to rollback; a delay raised for a
-  longer spell comes back down a frame a second once it's over.
-  Or set 0 to 10 yourself: higher means fewer corrections, lower a quicker response.
-- **Connection display:** On shows the other player, the ping, the input delay, the rollback and DIRECT or RELAY at
-  the bottom of the screen (the game's own bars and time are at the top), each in a cell of its own that doesn't move
-  as the numbers change (the dot green, yellow or red); Detailed adds a row: the jitter, the average rollback, how far
-  ahead your side runs and each frame's cost. Under about 100 ms ping plays well; past ~250 ms the delay rises to keep
-  the game at its full speed.
-- **Random: max ping:** Any, or 80 to 250 ms. A random opponent's ping is measured as you connect, before the match
-  starts; over your limit, the game leaves and looks for someone else (and the two of you aren't matched again for 10
-  minutes). Room codes and addresses play whatever the ping.
-- **Match found chime:** On (the default) plays a chime when an online match is found, and the game's window flashes in
-  the taskbar or the Dock if it isn't the one in front, so you can wait for an opponent in another window.
-
-**Good to know**
-
-- The menu doesn't pause a match (it goes on behind it, your inputs off). Leaving a match tells the other player.
-- Your opponent can see your IP address, as in any direct peer-to-peer game (and a friend by code your local network's, in case you share one; a random opponent never gets that). **Hide my IP address** (Menu >
-  Online > Settings) sends matches through the relay instead, so they see only Cloudflare's: it adds a
-  little ping (more on the same network), so it's off unless you want it.
-- Not yet: spectating, replays, rematch without reconnecting.
-
-**Reporting a problem:** please include **both players'** `log.txt` (and `log.1.txt` if the game's been opened again
-since: the last 3 runs' logs are kept as `log.1.txt` to `log.3.txt`; the game's data folder: Windows `%APPDATA%\Virtua
-Fighter 3 Recomp`, Mac `~/Library/Application Support/Virtua Fighter 3 Recomp`, Steam Deck / Linux the game's own
-folder or `~/.local/share/Virtua Fighter 3 Recomp`), what each is playing on, Wi-Fi or cable, and the ping shown.
-
-## How it works
-
-The recompiler (`src/rec`) finds the PowerPC program's code with an address map (`src/rec`: where the functions
-start and where the indirect jumps lead, addresses only, no bytes from the ROM), made from coverage runs of the
-reference, and turns it into native code with SLJIT as the game starts; the interpreter (`src/ppc`) is kept for
-checking and for any code the map missed. Around it, this port's own code runs the rest of the Model 3 board (the
-memory map, IRQs, the SCSI controller's DMA, the tile generator, the Real3D's scene builder and its CPU
-rasteriser), and MAME's code the sound board's 68000 and SCSPs. The SDL 3 host puts the picture together, scales
-and shapes it, and fills in the pictures between the arcade's 57.5 frames a second for smooth motion, by blending
-the 3D models between frames.
-
-The 3D can also be drawn on the GPU (`src/gpu`, SDL_GPU: Metal on a Mac, Direct3D 12 or Vulkan on Windows and
-Linux): the CPU's polygons, prepared as for its own rasteriser, are drawn by the GPU with the CPU's shading in the
-same layers and passes, put together with the 2D on the GPU and never read back. As the game starts it compares the
-GPU's picture of the game's own scene with the CPU's, and keeps the GPU only if they match; any error later, and it
-uses the CPU for that run. Auto (the default) uses the GPU once it has passed, unless the GPU is itself drawn by the
-CPU (a machine with no graphics driver), where the CPU's own renderer is faster.
-
-## Repository layout
-
-| Path | Contents |
-| --- | --- |
-| `src/ppc` | the PowerPC 603e interpreter |
-| `src/rec` | the recompiler (SLJIT) and the address map it starts from (addresses only) |
-| `src/core` | the shim MAME's CPU cores and disassemblers compile against |
-| `src/machine` | Model 3 Step 1.0: memory map, IRQs, the 53C810's DMA, JTAG, EEPROM, inputs, the ROM set |
-| `src/video` | the tile generator, the Real3D's scene builder, smooth motion's in-betweens and the CPU rasteriser |
-| `src/gpu` | the Real3D on the GPU (SDL_GPU), its HLSL shaders (`r3d.hlsl`) and their compiled forms (`r3d_shaders.h`) |
-| `src/sound` | the sound board: MAME's SCSP and its DSP, with MAME's 68000 in `third_party/mame` |
-| `src/host` | the SDL 3 game: window, input, pacing, the GPU compositing, settings, the RmlUi menu |
-| `assets/` | the app icon, the menu (`ui/`) and its fonts |
-| `third_party/` | MAME's 68000 and SCSP, SLJIT, RmlUi (`third_party/README.md`) |
-| `tools/recomp` | the address map's maker (from coverage runs) |
-| `tools/ref` | the instrumented reference build (Supermodel with coverage, input scripts and state dumps) |
-| `tools/gpu/shaders.sh` | compiles `r3d.hlsl` into `r3d_shaders.h` (DXC and SPIRV-Cross) |
-| `tools/*.cpp`, `tools/*.py` | the headless runner (`vf3run`), the lockstep checker (`vf3lock`), the state comparison |
-| `tools/mac`, `tools/win`, `tools/deck`, `tools/release` | the release packages and their licence notices |
-| `tools/site` | the download page |
+The port's own record, step by step: [docs/step1-measure.md](docs/step1-measure.md),
+[docs/step2-core.md](docs/step2-core.md), [docs/step3-recompiler.md](docs/step3-recompiler.md),
+[docs/step4-game.md](docs/step4-game.md), and this game's own [docs/step2-fvipers2.md](docs/step2-fvipers2.md).
+The *Yakuza* archive: [yakuza/README.md](yakuza/README.md), [yakuza/docs/par_format.md](yakuza/docs/par_format.md),
+[yakuza/docs/yakuza_set.md](yakuza/docs/yakuza_set.md). Online play as upstream has it:
+[docs/netplay.md](docs/netplay.md). How the work was organised and checked:
+[docs/HOW-IT-WAS-MADE.md](docs/HOW-IT-WAS-MADE.md).
 
 ## Run it yourself
 
-Needs a C++20 compiler, zlib, SDL 3.4 and FreeType (Mac: `brew install sdl3 freetype`; Linux: from source or your
-distribution). The tools need only a C++20 compiler and zlib.
+Needs a C++20 compiler, zlib, SDL 3.4 and FreeType. On Windows, MSYS2 (`pacman -S mingw-w64-x86_64-sdl3`); `make`
+must be handed a writable temp directory.
 
 ```
-make                    # build/bin/fv2 (the game), vf3run and vf3lock (the tools)
-build/bin/fv2 path/to/vf3.zip
+make build/bin/fv2 build/bin/vf3run    # the game and the headless tool (MSYS2 on Windows: add OS=Windows_NT)
+build/bin/fv2 path/to/fvipers2.zip --game fvipers2
 ```
 
-The release packages: `tools/mac/package.sh` (Mac), `tools/win/build.sh` (Windows, cross-compiled with MinGW-w64),
-`tools/deck/build.sh` (Linux / Steam Deck: x86-64, in Valve's Steam Runtime container).
-`tools/release/licenses.sh` gathers the third-party notices they carry. The GPU's shaders are compiled into
-`src/gpu/r3d_shaders.h` (committed) by `tools/gpu/shaders.sh`.
-
-- `vf3run <vf3.zip> --script FILE [--rec] [--state FILE] [--shots DIR] [--wav FILE]`: the game headless, with an
-  input script (the reference build's format, `src/host/input_script.h`), writing the CPU's state after every
-  frame (for `tools/statecmp.py`), screenshots and the sound.
-- `vf3lock <vf3.zip> --script FILE`: the interpreter and the recompiled code side by side, compared after every
-  frame.
-- `tools/ref/`: the instrumented reference build, run hidden. `docs/` has each step's record.
-- The game itself: `VF3_HIDDEN=1 VF3_QUIT_AFTER=N` and the other `VF3_*` variables listed at the top of
-  `src/host/main.cpp`.
-
-## How it's made
-
-Made with the help of AI coding tools. Every build is checked: the recompiled PowerPC program runs side by side with
-the interpreter, which matches the Supermodel reference frame for frame, and the pictures and sound are compared with
-the reference's.
-
-The whole story, with how the AI-assisted work was organised and checked: [docs/HOW-IT-WAS-MADE.md](docs/HOW-IT-WAS-MADE.md).
-
-On this branch, the same binary also runs **Fighting Vipers 2** (Model 3 Step 2.0), from your own `fvipers2`
-set: every difference between the two boards, and what has and hasn't been checked, is in
-[docs/step2-fvipers2.md](docs/step2-fvipers2.md). It also reads that game out of the archive SEGA's own
-*Yakuza* games carry it in (`fv2.par`, put in your ROM folder or chosen at the first start): *Yakuza
-Kiwami 2*, *Like a Dragon Gaiden: The Man Who Erased His Name* and *Like a Dragon: Pirate Yakuza in
-Hawaii* all hold the copy it reads, the two *Like a Dragon* games at `pre3/image/fv2.par` with
-`pre3/image/SOUND/fv2.acb` and `fv2.awb` beside it. The archive is known by the hashes of its three
-ROM regions and not by the game it came out of, so one this build does not know is refused with a
-reason. That archive is the game's first
-release, and it has no sound ROMs in it at all: it carries the sound as CRI's own bank instead, which the port
-reads and plays in the sound board's place -- the music, the effects and the voices, with the game's own
-commands looked up in the bank rather than matched by ear. The two ways of playing it stand apart, and nothing
-is borrowed between them: from your `fvipers2` set alone, or from the package alone --
-[yakuza/README.md](yakuza/README.md). The menu is the same page either way, every row of it: the first
-release's own addresses were measured on its own program, rather than Revision A's being pointed at it.
-
-**A fighter of your own**, from your `fvipers2` set (Revision A) and off unless asked for: the second Kuhn, which
-nothing in the game reaches, given its own data, and a body and moves read from two files the player makes.
-`--custom-fighter`, or Versus > CUSTOM FIGHTER: [docs/fv2-custom-fighter.md](docs/fv2-custom-fighter.md).
-
-**Kumachan**, the bear of the first game, likewise: on the id this one names KUMA and never uses, with his moves read
-from the player's own Saturn disc into a file the player makes. With or without the fighter above. `--kumachan`, or
-Versus > KUMACHAN: [docs/fv2-kumachan.md](docs/fv2-kumachan.md).
+- `jouer-fv2.cmd` opens the game; `play-fv2-custom.cmd` and `play-fv2-kumachan.cmd` open it with Pepsiman or
+  Kumachan.
+- `construire.cmd` builds the headless tools (`vf3run`, `vf3lock`); `lancer-fv2.cmd` runs the game on the
+  interpreter, headless, and reports its state; `verifier-vf3.cmd` checks that Virtua Fighter 3 still plays as
+  upstream's.
+- `vf3run <zip> --script FILE [--shots DIR] [--wav FILE]`: the game headless with an input script, writing the CPU's
+  state after every frame, screenshots and the sound. This is what the measurements were made with.
+- `vf3lock <zip> --script FILE`: the interpreter and the recompiled code side by side, compared after every frame.
 
 ## Credits
 
-Built on MAME's work: the 68000 core (Olivier Galibert), the SCSP and its DSP (ElSemi, R. Belmont) and the Model 3
-sound board's design (R. Belmont, Ville Linde), as Virtua Fighter 2 Recomp has them (`third_party/mame/README.md`
-lists the files), all BSD-3-Clause. Supermodel (Bart Trzynadlowski, Ian Curtis, Nik Henson and others) was read as
-documentation of the Model 3 and its Real3D, and was the reference everything was checked against; none of its code
-is in this one, but its settings for Virtua Fighter 3's sound (the SCSP's timers counted at the samples, its FM and
-pitch LFO depths) and its CRT colours (Dan Mons' colour_matrix_adaptations) are followed. Also SLJIT (Zoltan Herczeg, BSD-2-Clause), RmlUi (MIT), SDL 3 (zlib), FreeType (FreeType License),
-zlib, the Barlow Condensed font and, for the menus' Korean, Japanese, Chinese and Cyrillic, Noto Sans (all SIL Open
-Font License).
+**Virtua Fighter 3 Recomp** by [Mr Finster](https://github.com/mr-finster/vf3-recomp) -- the engine, the recompiler,
+the Model 3 and Real3D work and the host this fork is built on, MIT. Built on MAME's work: the 68000 core (Olivier
+Galibert), the SCSP and its DSP (ElSemi, R. Belmont) and the Model 3 sound board's design (R. Belmont, Ville Linde),
+all BSD-3-Clause (`third_party/mame/README.md` lists the files). Supermodel (Bart Trzynadlowski, Ian Curtis, Nik
+Henson and others) was read as documentation of the Model 3 and its Real3D, and was the reference everything was
+checked against; none of its code is in this one. Also SLJIT (Zoltan Herczeg, BSD-2-Clause), RmlUi (MIT), SDL 3
+(zlib), FreeType, zlib, and the Barlow Condensed font (SIL Open Font License). The *Yakuza* archive's sound is
+decoded with vgmstream's code (`yakuza/third_party`, its own licence).
 
-Virtua Fighter 3 is SEGA's. This project is not affiliated with or endorsed by SEGA.
+Made with the help of AI coding tools, and every build checked: the recompiled program runs side by side with the
+interpreter, and the port's own state is compared with the reference's.
+
+Fighting Vipers 2 and Virtua Fighter 3 are SEGA's. This project is not affiliated with or endorsed by SEGA.
 
 ## Licence
 
 MIT for this project's own code: see [LICENSE](LICENSE). Code from MAME keeps its BSD-3-Clause licence and notices;
-the rest of `third_party/` keeps its own (`third_party/README.md`), and the fonts (Barlow Condensed, Noto Sans, JetBrains
-Mono: `assets/fonts/README.txt`) the SIL Open Font License. The app icon (`assets/icon/`, drawn by `tools/release/make_icon.py`) is by Mr Finster under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-
-## Support
-
-If you enjoy it, you can [buy me a coffee](https://buymeacoffee.com/mrfinster).
+the rest of `third_party/` keeps its own (`third_party/README.md`), the *Yakuza* reader's `yakuza/LICENSE` and
+`yakuza/third_party` theirs, and the Barlow Condensed font the SIL Open Font License. The app icon (`assets/icon/`)
+is the game's own logo, SEGA's.
