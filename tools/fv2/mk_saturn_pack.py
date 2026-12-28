@@ -599,6 +599,12 @@ def common_moves(sat, fv2):
         heads[f] = fv2.b(fv2.w(fv2.MOVES + 4 * (kuhn - 1)), 12)
         if f in WIN_POSES:                               # (his own are plain poses, held at the end)
             heads[f] = struct.pack(">I2HI", 0x00400000, 127, 127, 0)
+        # A head that says jump (0x80000) on a move of his that has no jump: his own instead. BAHN's list, which
+        # Kumachan's record has, rolls back with a short jump where Kuhn's has a roll; Saturn's is a roll, and under a
+        # jump's head the game took him for in the air, where he stayed for good.
+        m = sat.move(out[f] & 0x1FFF)
+        if heads[f][1] & 0x08 and not any(c[0] == 3 for c in m["commands"]):
+            heads[f] = struct.pack(">I2HI", status(m["status"]), m["first"], m["last"], reverse(m["more"]))
     return {f: (m, heads[f]) for f, m in sorted(out.items())}
 
 
