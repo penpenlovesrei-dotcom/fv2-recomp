@@ -306,7 +306,12 @@ def convert_move(m, number, dropped, frames, head=None):
         elif k in (2, 7, 12):
             out += c
         elif k == 3:                                     # jump
-            out += c[:2] + s(">5H3f").pack(0, H(c, 2) or 1, H(c, 4), H(c, 6), 0, fixed(c[8:12]), 0.0, 1.0)
+            # (Saturn's frame held in the air 0 is none: FV2 holds there, before the take-off, and the fighter
+            # hung in the air for good -- Pepsiman's jumping punch. The frame before the landing instead.)
+            off, hold, land = H(c, 2) or 1, H(c, 4), H(c, 6)
+            if not hold and land:
+                hold = max(off, land - 1)
+            out += c[:2] + s(">5H3f").pack(0, off, hold, land, 0, fixed(c[8:12]), 0.0, 1.0)
         elif k == 4:                                     # attack
             unit, damage, how, at = c[1], c[2], c[3] >> 4, H(c, 6)
             flags = (0 if how & 1 else 0x8000) | (0x4000 if how & 8 else 0) | (0x2000 if how & 4 else 0)
