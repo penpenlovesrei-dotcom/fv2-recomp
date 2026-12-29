@@ -2603,7 +2603,7 @@ int main(int argc, char **argv)
 		if (!board.load_fighter_pack(body, board.fighter_body, why) && (cfg.custom_fighter || why != "none"))
 			fprintf(stderr, "the custom fighter: %s: %s, so he is left out\n", body.c_str(), why == "none" ? "no such file" : why.c_str());
 		if (board.load_fighter_pack(moves, board.fighter_pack, why)) {
-			game.sound_do([&] { game.custom_voices.load(board.fighter_pack.samples, board.fighter_pack.rate); });
+			game.sound_do([&] { game.custom_voices.load(0x7F, board.fighter_pack.samples, board.fighter_pack.rate); });
 			fprintf(stderr, "the custom fighter: his own moves, commands and noises, from %s\n", moves.c_str());
 		} else if (why != "none")
 			fprintf(stderr, "the custom fighter: %s: %s, left out\n", moves.c_str(), why.c_str());
@@ -2611,6 +2611,8 @@ int main(int argc, char **argv)
 		const std::string added = data + "/fv2-kumachan.dat";
 		if (!board.load_added_fighter(added, why) && (cfg.kumachan || why != "none"))
 			fprintf(stderr, "Kumachan: %s: %s, so he is left out\n", added.c_str(), why == "none" ? "no such file" : why.c_str());
+		else if (!board.fighter_added.samples.empty())
+			game.sound_do([&] { game.custom_voices.load(0x7E, board.fighter_added.samples, board.fighter_added.rate); });
 	}
 	// Kuhn's two extra colours: two folders of the 3D texture pack, and the two name pictures beside them
 	// (Game::kuhn_tick, src/video/tex3d_hd.h, src/video/fv2_kuhn_name.h). Read because they are there -- there

@@ -13,6 +13,9 @@ two, four or eight times as large. The logo's transparent pixels stay transparen
 224x64 is his name on the select screen and before a fight, nom-combat.png 80x16 the one under his energy bar: the same
 rules. portrait.png is his face on the select screen, any size up to 1024x1024, shown 9 wide for 13 high.
 image-fin.png is the last picture of the ending he wins, 4 wide for 3 high; without it the ending is the game's.
+bouche-ouverte.png 32x64 (or two, four or eight times that) is his mouth open wide, Saturn's face 0 (event 16): its top
+32x48 is laid on the front of his head, where MOUTH_AT says, a millimetre and a half above it; its transparent pixels
+stay so. Without it he has the one face.
 
 His shadow is made here too: a simple solid round each part, as the game's own fighters have.
 
@@ -53,6 +56,13 @@ PARTS = {"chest": 1, "logo": 1, "head": 3, "waist": 12, "pelvis": 13,
          "fist R": 7, "fist L": 11, "open hand R": 0x107, "open hand L": 0x10B}
 # material: its picture, how wide, and where it is on the texture sheet (x in 32 texels, y 0, page 1)
 MATERIALS = {"silver": ("reflet-argent.png", 128, 8), "logo": ("logo.png", 64, 12), "green": ("reflet-vert.png", 64, 14)}
+# The head with the mouth open wide, the face FV2 numbers 1, hangs from the head's slot with 0x100 more, as an open hand
+# does from its fist's. The mouth's picture: wide, high, where on the sheet (x and y in 32 texels: under the logo).
+MOUTH, MOUTH_SIZE, MOUTH_SHOWN = "bouche-ouverte.png", (32, 64, 12, 2), 0.75
+# where its top 32x48 goes on the face, seen from the front: x from his right to his left, y from the top down (as
+# Saturn has it on his head)
+MOUTH_AT = ((0.023, -0.023), (0.522, 0.446))
+FACE = 0x100
 
 # His shadow: a part for each part, 0x200 more, the open hands' left out. Its colour and the rest as Kuhn's has them.
 SHADOW, SHADOW_COLOUR = 0x200, 0x01101000
@@ -331,6 +341,44 @@ def small_float(r):
     return ((e if e >= 0 else e + 64) & 63) << 10 | m
 
 
+MAPPED = ("logo", "mouth")                               # (the materials whose texture coordinates count)
+
+
+def texture(m):
+    """A material's texture: wide, high, x and y on the sheet in 32 texels."""
+    return MOUTH_SIZE if m == "mouth" else (MATERIALS[m][1], MATERIALS[m][1], MATERIALS[m][2], 0)
+
+
+def clipped(corners, axis, level, keep):
+    """The part of a face on one side of x or y = level."""
+    out = []
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        sa, sb = keep(a[0][axis] - level), keep(b[0][axis] - level)
+        if sa: out.append(a)
+        if sa != sb:
+            t = (level - a[0][axis]) / (b[0][axis] - a[0][axis])
+            out.append(tuple([p + (q - p) * t for p, q in zip(a[k], b[k])] for k in range(2)))
+    return out
+
+
+def mouth_faces(head):
+    """His mouth open wide: the head's faces under MOUTH_AT, cut to it, a little above the head, and mapped from the front."""
+    (x0, x1), (y0, y1) = MOUTH_AT
+    out = []
+    for m, c in head:
+        n = unit([sum(q[1][k] for q in c) for k in range(3)])
+        if n[2] > -0.2: continue                         # (the front only)
+        c = [(p, q) for p, q, _ in c]
+        for axis, level, keep in ((0, x1, lambda d: d >= 0), (0, x0, lambda d: d <= 0), (1, y1, lambda d: d >= 0), (1, y0, lambda d: d <= 0)):
+            c = clipped(c, axis, level, keep) if c else c
+        if len(c) < 3: continue
+        mapped = [([v[k] + 0.0015 * n[k] for k in range(3)], unit(q),
+                   ((x0 - v[0]) / (x0 - x1), (y0 - v[1]) / (y0 - y1) * MOUTH_SHOWN)) for v, q in c]
+        for k in range(1, len(mapped) - 1):
+            out.append(("mouth", [mapped[0], mapped[k], mapped[k + 1]]))
+    return out
+
+
 def polygons(faces, slot):
     """The part as the board's words, seven a polygon and four a corner, and its radius."""
     at, axes = FRAMES[slot & 0xFF]
@@ -341,30 +389,30 @@ def polygons(faces, slot):
     turn, way = {}, {}
     for m, c in faces:
         for a, b in zip(c, c[1:] + c[:1]):
-            size = MATERIALS[m][1]
-            turn[m] = turn.get(m, 0) + (math.dist(a[2], b[2]) * size if m == "logo" else math.dist(a[1], b[1]) * size / 2)
+            size = texture(m)[0]
+            turn[m] = turn.get(m, 0) + (math.dist(a[2], b[2]) * size if m in MAPPED else math.dist(a[1], b[1]) * size / 2)
             way[m] = way.get(m, 0) + math.dist(a[0], b[0])
     detail = {m: round(16384 * min(0.04, max(0.002, 3.24 * way[m] / max(turn[m], 1e-6)))) for m in turn}
     # (the logo last: it lies on the rest; the longest list first, which the port takes for the model's own texture)
-    order = sorted({m for m, _ in faces}, key=lambda m: (m == "logo", -sum(f[0] == m for f in faces)))
+    order = sorted({m for m, _ in faces}, key=lambda m: (m in MAPPED, -sum(f[0] == m for f in faces)))
     faces = [f for m in order for f in faces if f[0] == m]
     words, radius = [], 0
     signed = lambda x, bits: round(x) & (1 << bits) - 1
     for k, (m, c) in enumerate(faces):
         p = [(local(sub(v, at)), local(n), t) for v, n, t in (c[::-1] if turned else c)]
         n = unit(cross(sub(p[2][0], p[0][0]), sub(p[-1][0], p[1][0])) if len(p) == 4 else cross(sub(p[1][0], p[0][0]), sub(p[2][0], p[0][0])))
-        _, size, x = MATERIALS[m]
+        w, h, x, y = texture(m)
         words += [0xFC000080 | (0x40 if len(p) == 4 else 0),
                   signed(n[0] * 4194303, 24) << 8 | 0x0B | (4 if k == len(faces) - 1 else 0),
                   signed(n[1] * 4194303, 24) << 8,
-                  signed(n[2] * 4194303, 24) << 8 | 0xC0 | (size // 64) << 3 | size // 64,
+                  signed(n[2] * 4194303, 24) << 8 | 0xC0 | (w.bit_length() - 6) << 3 | h.bit_length() - 6,
                   0xFFFFFF00 | 0x40 | x >> 1,
-                  detail[m] << 8 | (x & 1) << 7,
-                  0x04808400 | (0x80000000 if m == "logo" else 0)]
+                  detail[m] << 8 | (x & 1) << 7 | y,
+                  0x04808400 | (0x80000000 if m in MAPPED else 0)]
         for v, n, t in p:
             radius = max(radius, length(v))
             words += [signed(v[i] * 2048, 24) << 8 | signed(n[i] * 127, 8) for i in range(3)]
-            words.append(0 if m != "logo" else signed(min(1, max(0, t[0])) * size * 8, 16) << 16 | signed(min(1, max(0, t[1])) * size * 8, 16))
+            words.append(0 if m not in MAPPED else signed(min(1, max(0, t[0])) * w * 8, 16) << 16 | signed(min(1, max(0, t[1])) * h * 8, 16))
     return words, small_float(radius * 1.01)
 
 
@@ -419,6 +467,12 @@ def main():
     by_slot = {}
     for name, faces in objects.items():
         by_slot.setdefault(PARTS[name], []).extend(faces)
+    mouth = None
+    if os.path.isfile(os.path.join(a.pictures, MOUTH)):
+        mouth = picture_of(a.pictures, MOUTH, *MOUTH_SIZE[:2])
+        lips = mouth_faces(by_slot[PARTS["head"]])
+        if not lips: sys.exit("%s: no face of the head's front is where MOUTH_AT says" % a.model)
+        by_slot[FACE | PARTS["head"]] = by_slot[PARTS["head"]] + lips
     for slot in sorted(by_slot):
         w, radius = polygons(by_slot[slot], slot)
         parts.append((slot, len(words), radius << 16 | radius))
@@ -433,6 +487,9 @@ def main():
     silver, logo, green = (picture(a.pictures, m) for m in ("silver", "logo", "green"))
     nothing = [(0, 0, 0, 255)] * 128                     # (under the two small ones: not used)
     second = [l + g for l, g in zip(logo, green)] + [nothing] * 64
+    if mouth:
+        x, y = MOUTH_SIZE[2] * 32 - 384, MOUTH_SIZE[3] * 32
+        for k, r in enumerate(mouth): second[y + k] = second[y + k][:x] + list(r) + second[y + k][x + len(r):]
     data, listed = b"", b""
     for place, rows in zip(PLACES, (silver, second)):
         b = packed(rows)

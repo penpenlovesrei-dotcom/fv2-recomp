@@ -147,6 +147,29 @@ class Saturn:
         return out
 
 
+def saturn_effects(se, numbers):
+    """Saturn's own sounds, from SE_GAME.BIN (at 0x4000 of the sound memory): the samples A0 11 n plays, in the order
+    of numbers. A0 <song> <track>: song 0x11 is the sounds of the game (0x12 on, each fighter's cries), and its track n
+    one note of the first program, whose key is the layer that names the sample, by bank and number; bank 0 is this
+    file's. Signed 8-bit, as his cries."""
+    H = lambda o: struct.unpack_from(">H", se, o)[0]
+    W = lambda o: struct.unpack_from(">I", se, o)[0]
+    SONGS, LAYERS, SAMPLES, AT = 0x1C0C, 0x1484, 0x2300, 0x4000
+    if len(se) != 284676 or W(0) != AT + SAMPLES or W(SAMPLES) != 63 or H(LAYERS - 2) != 158:
+        sys.exit("SE_GAME.BIN isn't what it should be: another release of the disc than Rev A?")
+    song = SONGS + H(SONGS + 4)
+    out = []
+    for n in numbers:
+        track = se[SONGS + H(song + 2 + 2 * n):][:8]
+        if n > H(song) or track[:2] != b"\xC0\xDF" or track[5:8] != b"\xFF\x2F\x00":
+            sys.exit("SE_GAME.BIN: sound %02X isn't one note" % n)
+        layer = se[LAYERS + 12 * (track[2] + (128 if track[4] & 1 else 0)):][:2]
+        if layer[0] != 0: sys.exit("SE_GAME.BIN: sound %02X is another file's" % n)
+        at, size = W(SAMPLES + 4 + 12 * layer[1]) & 0xFFFFFF, W(SAMPLES + 8 + 12 * layer[1])
+        out.append(se[at - AT:at - AT + size])
+    return out
+
+
 # ---- Fighting Vipers 2's board --------------------------------------------------------------------------------------
 
 
@@ -275,6 +298,12 @@ fixed = lambda w: struct.unpack(">i", w)[0] / 65536
 KICKS = (9, 10, 14, 15)                                  # the limbs whose plain blow, 0 on Saturn, FV2 numbers 7
 # the blows' own sounds, by the byte after A0 11, as FV2's (A0 2E) for the same kind of blow
 SOUNDS = {0x03: 0x15, 0x12: 0x06, 0x14: 0x07, 0x15: 0x07, 0x16: 0x06, 0x17: 0x06, 0x18: 0x18, 0x1A: 0x29, 0x24: 0x15}
+# Those FV2 has nothing like: the byte after A0 11 -> the command the port answers with one of the fighter's own samples
+# (A0 7F n for this fighter's, A0 7E n for the added one's: src/host/custom_voices.h)
+OWN_SOUNDS = {}
+# His faces: Saturn's number (event 16) -> FV2's, whose 1 is the head his file has for it (fv2_custom_fighter.cpp).
+# Pepsiman's 0 is the mouth open wide; his 1, all his moves begin with, and 2, the blows' he takes, are the same face.
+FACES = {0: 1, 1: 0, 2: 0}
 
 
 def status(v):
@@ -345,6 +374,8 @@ def convert_move(m, number, dropped, frames, head=None):
         elif k == 4:
             if e[4] == 0xA0 and e[5] == 0x11 and e[6] in SOUNDS:
                 out += event(4, 0, s(">I").pack(0x00A02E00 | SOUNDS[e[6]]))
+            elif e[4] == 0xA0 and e[5] == 0x11 and e[6] in OWN_SOUNDS:
+                out += event(4, 0, s(">I").pack(OWN_SOUNDS[e[6]]))
             else:
                 dropped["sound %s" % e[4:8].hex()] += 1
         elif k == 13:
@@ -363,6 +394,8 @@ def convert_move(m, number, dropped, frames, head=None):
             out += event(35, e[4] if n else 0, s(">2H").pack(3 if n else 0, e[5] << 8))
         elif k in (34, 35):
             out += event(k - 9, n)
+        elif k == 16:                                    # the face
+            out += event(16, FACES.get(n, 0))
         else:
             dropped["event %d" % k] += 1
     return out + b"\0" * 4

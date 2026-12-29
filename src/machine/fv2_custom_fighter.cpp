@@ -411,13 +411,14 @@ int Model3::fv2_custom_body(bool on)
 	if (in && drawn && cull_lo[NODES_AT + 7] == node(7)) return 0;
 	if (word(ram, DIRECTORY + LAST_PART * 4) != LAST_PART_AT) return 0;
 
-	const uint32_t head = part_of(HEAD);
+	// (the face FV2 numbers 1, his mouth open wide: the head hung from its slot with OPEN more, if the body has one)
+	const uint32_t head = part_of(HEAD), face = part_of(OPEN | HEAD) != 0xFFFFFFFF ? part_of(OPEN | HEAD) : head;
 	auto hands = [&](uint32_t i, uint32_t slot) {   // (shapes 0, 2 and 3 are open ones, the rest the fist)
 		const uint32_t fist = part_of(slot), open = part_of(OPEN | slot);
 		return i == 0 ? open << 16 | fist : i == 1 ? open << 16 | open : fist << 16 | fist;
 	};
 	auto tables = [&](uint32_t i) -> uint32_t {   // from HEADS_AT to the end of NO_ARMOUR
-		if (i < 8) return head << 16 | head;
+		if (i < 8) return head << 16 | (i == 0 ? face : head);
 		if (i < 12) return hands(i - 8, FIST_R);
 		if (i < 16) return hands(i - 12, FIST_L);
 		return 0;

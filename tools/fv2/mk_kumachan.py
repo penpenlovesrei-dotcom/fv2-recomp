@@ -19,6 +19,9 @@ the same body in the textures of ours-2.png, and without that one too, the first
 nom-selection.png 224x64 is his name on the select screen and before a fight, nom-combat.png 80x16 the one under his
 energy bar. portrait.png is his face on the select screen, 9 wide for 13 high, image-fin.png the last picture of the
 ending he wins, 4 wide for 3 high; without it the ending is the game's.
+His face when a blow hurts, eyes shut tight as on Saturn: ours-yeux-plisses.png 64x64 is the head's texture, the one at
+128,0 of ours.png, with those eyes; panda-yeux-plisses.png 128x128 is panda.png with Pandachan's (only its two eyes,
+at 0,37 and 38,0, 46x28 each, count). Without them he keeps his face.
 
 No module outside the standard library.
 """
@@ -72,6 +75,11 @@ TILES = ((0, 0, 64, 128), (64, 0, 64, 128), (128, 0, 64, 64), (192, 0, 64, 64), 
 LOGO = (256, 0, 256, 256)
 PANDA = (128, 128, 128, 128)                             # panda.png's place on the sheet, which ours.png leaves free
 SPOTS = ((96, 224), (224, 224))                          # 32x32 of white in each costume's, for its shadow
+# The face that the blows' event 16 asks for (FV2's 1, Saturn's 2): another body, the same but for the eyes, which
+# player_set_head puts in instead of the head (HEAD_SLOT below). Its textures, where ours.png has nothing: the head's,
+# and the two eyes of Pandachan, cut out of panda.png with their borders and put one under the other.
+HEAD_TILE, SQUINT = (128, 0, 64, 64), (64, 128, 64, 64)
+PANDA_EYES, PANDA_SQUINT = ((0, 37, 46, 28), (38, 0, 46, 28)), (0, 160, 64, 64)
 MATERIALS = {"ours.obj": ("ours", "ours-2faces", "logo"), "panda.obj": ("panda", "panda-2faces")}
 
 # Saturn has one table for every fighter: the place each ball is on the bone, along it and aside, and its radius
@@ -83,14 +91,26 @@ HIT = ((0, 0.118, 0.13, 0.148), (1, 0.118, -0.13, 0.148), (2, None, None, 0.13),
        (22, 0.16, 0, 0.14), (23, 0.41, 0, 0.13), (24, 0.24, 0, 0.11), (27, None, None, 0.11))
 # Blows' sounds only he has among those converted: his weight on the ground
 SOUNDS = {0x26: 0x08}
+# And Saturn's own, which FV2 has nothing like: a big fall at the end of the throws he takes, and the three of his rush
+# (A0 11 6, D and E, together); played by the port from his file, A0 7E n (src/host/custom_voices.h)
+OWN_SOUNDS, RATE = (0x02, 0x06, 0x0D, 0x0E), 11025
+# His faces: Saturn's (event 16) -> FV2's. 2 is the eyes shut tight of the blows he takes, which is FV2's 1 here
+FACES = {0: 0, 1: 0, 2: 1}
+# player_set_head: where it puts the head of the face (models[3]) -- his, the whole body (models[12]), and the way back
+SET_HEAD, SET_HEAD_WAS, SET_HEAD_BACK = 0x000442DC, 0x900E60B4, 0x000442E0
+# The shine on him: header word 0 (bit 7 on, bits 26-31 how much) and the shininess in word 6 (bits 5-6). Pepsiman's
+# chrome has all of it, 0 wide; a bear's fur, none: with it he came out white where the light falls (KUMA_SHINE=game|chrome
+# to compare)
+SHINE = {"off": (0, 0), "game": (0xFC000080, 0x20), "chrome": (0xFC000080, 0)}[os.environ.get("KUMA_SHINE", "off")]
+CHARA = 0xB8                                             # (the fighter's byte that says who he is)
 
 
 class Saturn(pack.Saturn):
     WHO = 10
 
     def __init__(self, path):
-        f = pack.disc_files(path, ("AAFV.BIN", "MOT_KUM.BIN", "MOT_COM.BIN", "WKUMA.BIN"))
-        self.a, self.script = f["AAFV.BIN"], f["WKUMA.BIN"]
+        f = pack.disc_files(path, ("AAFV.BIN", "MOT_KUM.BIN", "MOT_COM.BIN", "WKUMA.BIN", "SE_GAME.BIN"))
+        self.a, self.script, self.effects = f["AAFV.BIN"], f["WKUMA.BIN"], f["SE_GAME.BIN"]
         self.where, self.his = {}, set()
         for table, data in ((self.COMMON, f["MOT_COM.BIN"]), (self.w(self.LISTS + 4 * self.WHO), f["MOT_KUM.BIN"])):
             at = 0
@@ -174,7 +194,7 @@ def outwards(corners):
 signed = lambda x, bits: round(x) & (1 << bits) - 1
 
 
-def polygons(faces, path, both):
+def polygons(faces, path, both, tiles=TILES):
     """The body as the board's words, seven a polygon and four a corner, and its radius.
 
     FV2 has one body for a fighter's two costumes. Both of his are in it, each on squares of the sheet of its own, and
@@ -191,7 +211,7 @@ def polygons(faces, path, both):
         elif size == 128: tile = PANDA
         else:
             u, v = (sum(t[k] for t in uv) / len(uv) for k in (0, 1))
-            tile = next((r for r in TILES if r[0] <= u < r[0] + r[2] and r[1] <= v < r[1] + r[3]), None)
+            tile = next((r for r in tiles if r[0] <= u < r[0] + r[2] and r[1] <= v < r[1] + r[3]), None)
             if tile is None or any(not (-0.6 <= t[0] - tile[0] <= tile[2] + 0.6 and -0.6 <= t[1] - tile[1] <= tile[3] + 0.6) for t in uv):
                 sys.exit("%s, line %d: this face goes over the edge of its texture's rectangle in ours.png" % (path, number))
             uv = [(min(max(t[0] - tile[0], 0), tile[2]), min(max(t[1] - tile[1], 0), tile[3])) for t in uv]
@@ -209,18 +229,40 @@ def polygons(faces, path, both):
         n = body.unit(body.cross(body.sub(p[2][0], p[0][0]), body.sub(p[-1][0], p[1][0])) if len(p) == 4 else
                       body.cross(body.sub(p[1][0], p[0][0]), body.sub(p[2][0], p[0][0])))
         x, y, size = (x + SHEET_X) // 32, y // 32, lambda s: s.bit_length() - 6
-        words += [0xFC000080 | (0x40 if len(p) == 4 else 0),
+        words += [SHINE[0] | (0x40 if len(p) == 4 else 0),
                   signed(n[0] * 4194303, 24) << 8 | 0x0B | (0x10 if m.endswith("-2faces") else 0) | (4 if k == len(done) - 1 else 0),
                   signed(n[1] * 4194303, 24) << 8,
                   signed(n[2] * 4194303, 24) << 8 | 0xC0 | size(w) << 3 | size(h),
                   0xFFFFFF00 | 0x40 | x >> 1,
                   detail[(x * 32 - SHEET_X, y * 32, w, h)] << 8 | (x & 1) << 7 | y,
-                  0x04808400 | (0x80000000 if both or m == "logo" else 0)]
+                  0x04808400 | SHINE[1] | (0x80000000 if both or m == "logo" else 0)]
         for v, n, t in p:
             radius = max(radius, body.length(v))
             words += [signed(v[i] * 2048, 24) << 8 | signed(n[i] * 127, 8) for i in range(3)]
             words.append(signed(t[0] * 8, 16) << 16 | signed(t[1] * 8, 16))
     return words, body.small_float(radius * 1.01)
+
+
+def squinting(faces, panda, squint):
+    """The same faces, but those of the eyes, which take the textures of the face with the eyes shut tight."""
+    head, eyes = squint
+    out = []
+    for o, m, c, number in faces:
+        u, v = (sum(t[k] for _, _, t in c) / len(c) * 256 for k in (0, 1))
+        x, y, w, h = HEAD_TILE
+        if head and m != "logo" and x <= u < x + w and y <= v < y + h:
+            dx, dy = (SQUINT[0] - x) / 256, (SQUINT[1] - y) / 256
+            c = [(p, n, (t[0] + dx, t[1] + dy)) for p, n, t in c]
+        out.append((o, m, c, number))
+    for o, m, c, number in panda:
+        u, v = (sum(t[k] for _, _, t in c) / len(c) * 128 for k in (0, 1))
+        k = next((k for k, (x, y, w, h) in enumerate(PANDA_EYES) if x <= u < x + w and y <= v < y + h), None)
+        if eyes and k is not None:
+            x, y = PANDA_EYES[k][:2]
+            to = lambda t: ((PANDA_SQUINT[0] + t[0] * 128 - x) / 256, (PANDA_SQUINT[1] + 28 * k + t[1] * 128 - y) / 256)
+            m, c = m.replace("panda", "ours"), [(p, n, to(t)) for p, n, t in c]
+        out.append((o, m, c, number))
+    return out
 
 
 def shadow(faces, square=None):
@@ -256,11 +298,40 @@ def square(folder, name):
     return rows
 
 
-def textures(folder, rooms, changes, fv2, both):
+def squint_pictures(folder, both):
+    """The textures of the face with the eyes shut tight: (the head's, Pandachan's eyes), each None if it isn't there."""
+    out = []
+    for name, size in (("ours-yeux-plisses.png", 64), ("panda-yeux-plisses.png", 128)):
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path) or name.startswith("panda") and not both:
+            out.append(None)
+            continue
+        w, h, rows = body.read_png(path)
+        if (w, h) != (size, size): sys.exit("%s is %dx%d: it has to be %dx%d" % (path, w, h, size, size))
+        if any(p[3] < 128 for r in rows for p in r): sys.exit("%s: no transparent pixels" % path)
+        out.append([list(r) for r in rows])
+    return out
+
+
+def paste(rows, picture, x, y, w, h, at_x, at_y):
+    for k in range(h): rows[at_y + k][at_x:at_x + w] = picture[y + k][x:x + w]
+
+
+def textures(folder, rooms, changes, fv2, both, squint):
     """The two costumes' sets: eight squares of 128x128 each. With one body, the four of the logo are the same ones; with
-    two, the other body's squares are all one, where nothing shows."""
+    two, the other body's squares are all one, where nothing shows. The faces with the eyes shut tight are in places
+    of ours.png that nothing else takes: each costume's where it shows, and nothing where the other's is."""
     where = lambda x, y: 0x00F4B000 | y // 32 << 7 | x // 32
     cut = lambda rows, x, y: [r[x:x + 128] for r in rows[y:y + 128]]
+    head, eyes = squint
+    seen_through = (0, 0, 0, 0)
+
+    def with_faces(rows):
+        if head: paste(rows, head, 0, 0, 64, 64, SQUINT[0], SQUINT[1])
+        if both:
+            x, y, w, h = PANDA_SQUINT
+            for r in rows[y:y + h]: r[x:x + w] = [seen_through] * w
+        return rows
 
     def stored(rows, x0):
         out = []
@@ -279,11 +350,18 @@ def textures(folder, rooms, changes, fv2, both):
         nothing, panda = body.packed(clear), body.packed(whitened("panda.png", *(SPOTS[1][k] - PANDA[k] for k in (0, 1))))
         size, hidden, shown = (len(nothing) - 12) * 2 + 12, rooms.put(nothing), rooms.put(panda)
         squares = list(itertools.product((0, 128), (0, 128, 256, 384)))
-        costumes = [stored(whitened("ours.png", *SPOTS[0]), 0)[:36] + entry(hidden, size, *PANDA[:2]) + logo,
-                    b"".join(entry(shown if (x, y) == PANDA[:2] else hidden, size, x, y) for y, x in squares)]
+        # (Pandachan's eyes, on the square of ours.png they are in, which shows nothing else of hers)
+        own = {PANDA[:2]: shown}
+        if eyes:
+            rows = [[seen_through] * 128 for _ in range(128)]
+            for k, (x, y, w, h) in enumerate(PANDA_EYES):
+                paste(rows, eyes, x, y, w, h, PANDA_SQUINT[0] % 128, PANDA_SQUINT[1] % 128 + 28 * k)
+            own[(PANDA_SQUINT[0] // 128 * 128, PANDA_SQUINT[1] // 128 * 128)] = rooms.put(body.packed(rows))
+        costumes = [stored(with_faces(whitened("ours.png", *SPOTS[0])), 0)[:36] + entry(hidden, size, *PANDA[:2]) + logo,
+                    b"".join(entry(own.get((x, y), hidden), size, x, y) for y, x in squares)]
     else:
         second = os.path.isfile(os.path.join(folder, "ours-2.png"))
-        costumes = [stored(square(folder, name), 0) + logo for name in ("ours.png", "ours-2.png" if second else "ours.png")]
+        costumes = [stored(with_faces(square(folder, name)), 0) + logo for name in ("ours.png", "ours-2.png" if second else "ours.png")]
     for number, costume in zip(SETS, costumes):
         listed = rooms.put(costume + b"\xFF" * 4)
         for k, new in ((0, (listed - body.TEXTURE_LISTS >> 2) & 0xFFFFFFFF), (4, body.BANK)):
@@ -329,7 +407,26 @@ def names(folder, rooms, changes, half):
     if UNUSED_CODE + 4 * len(code) > UNUSED_END: sys.exit("the routines take too much room")
     for k, w in enumerate(code): changes[UNUSED_CODE + 4 * k] = w
     for at, load in CALLS: changes[at] = branch(at, starts[load])
-    return CALLS
+    return CALLS, UNUSED_CODE + 4 * len(code)
+
+
+def faces_routine(fv2, changes, at):
+    """player_set_head puts the model of the face shown in models[3], the head; his, in models[12], where his body
+    hangs, since all of him is one. A routine after the names' takes its store: with the face, which body."""
+    if fv2.w(SET_HEAD) != SET_HEAD_WAS: sys.exit("player_set_head isn't what it should be")
+    jump = lambda a, to: 0x48000000 | to - a & 0x03FFFFFC
+    code = [0x896E0000 | CHARA,                         # lbz r11,0xB8(r14)  (who he is)
+            0x2F8B0000 | ID,                            # cmpwi cr7,r11,15  (cr0 is what the caller tests next)
+            0x409E000C,                                 # bne cr7,+12
+            0x900E60A8 + 4 * WAIST,                     # stw r0,models[12](r14)
+            jump(at + 16, SET_HEAD_BACK),
+            SET_HEAD_WAS,                               # stw r0,models[3](r14), as it was
+            jump(at + 24, SET_HEAD_BACK)]
+    if at + 4 * len(code) > UNUSED_END: sys.exit("the routines take too much room")
+    for k, w in enumerate(code): changes[at + 4 * k] = w
+    changes[SET_HEAD] = jump(SET_HEAD, at)
+
+
 
 
 # ---- the moves ---------------------------------------------------------------------------------------------------------------
@@ -338,6 +435,8 @@ def names(folder, rooms, changes, half):
 def moves(sat, fv2, rooms, changes):
     """His moves, under numbers after the game's last, and all that needs them. Returns his list of moves."""
     pack.SOUNDS.update(SOUNDS)
+    pack.FACES = FACES
+    pack.OWN_SOUNDS = {n: 0x00A07E00 | k for k, n in enumerate(OWN_SOUNDS)}
     fighting, common = pack.moves_needed(sat), pack.common_moves(sat, fv2)
     need = pack.with_those_after(sat, fighting | {m & 0x1FFF for m, _ in common.values()})
     copies, places = [(m, None) for m in sorted(fighting)], {}
@@ -398,7 +497,7 @@ def moves(sat, fv2, rooms, changes):
 # ---- his record ----------------------------------------------------------------------------------------------------------------
 
 
-def record(fv2, rooms, changes, roles):
+def record(fv2, rooms, changes, roles, squint_body):
     w = [fv2.w(RECORD + 4 * k) for k in range(RECORD_WORDS)]
     if fv2.w(RECORDS + 4 * ID) != RECORD or w[16] != fv2.ROLES or w[17] != 0x00125298:
         sys.exit("record 15 isn't what it should be")
@@ -415,6 +514,12 @@ def record(fv2, rooms, changes, roles):
         places[k][3] = radius
     w[:12] = [models] * 4 + [models + 4 * SHADOWS] * 8
     w[13], w[14] = either, either                        # (the hands by side and armour; the heads by armour, then the same three levels)
+    if squint_body:                                      # (his whole body for each face: the one with the eyes shut for 1)
+        faces = [PART] * 16
+        faces[1] = squint_body
+        faces = rooms.words(*(a << 16 | b for a, b in zip(faces[::2], faces[1::2])))
+        pair = rooms.words(faces, faces)
+        w[14] = rooms.words(pair, pair)
     w[16] = rooms.put(struct.pack(">122H", *roles))
     w[17] = rooms.put(b"".join(struct.pack(">4f2H", *p) for p in places))
     w[25], w[26] = w[25] & 0xFFFFFF00 | SETS[0], SETS[1] << 16 | w[26] & 0xFFFF
@@ -440,13 +545,16 @@ def main():
         old = changes.get(word, fv2.w(word))
         changes[word] = old & 0xFFFF0000 | value if at & 2 else value << 16 | old & 0xFFFF
 
-    roles = moves(sat, fv2, rooms, changes)
-    record(fv2, rooms, changes, roles)
-    for at, load in names(a.folder, rooms, changes, half):
-        if fv2.w(at) != branch(at, load): sys.exit("the tiles aren't loaded where they should be")
     model, other = os.path.join(a.folder, "ours.obj"), os.path.join(a.folder, "panda.obj")
     both = os.path.isfile(other)
-    textures(a.folder, rooms, changes, fv2, both)
+    squint = squint_pictures(a.folder, both)
+    roles = moves(sat, fv2, rooms, changes)
+    record(fv2, rooms, changes, roles, PART + 2 if any(squint) else None)
+    calls, free = names(a.folder, rooms, changes, half)
+    for at, load in calls:
+        if fv2.w(at) != branch(at, load): sys.exit("the tiles aren't loaded where they should be")
+    if any(squint): faces_routine(fv2, changes, free)
+    textures(a.folder, rooms, changes, fv2, both, squint)
     faces, panda = read_obj(model), read_obj(other) if both else []
     if both and any(PANDA[0] <= t[0] * 256 - 1 and PANDA[1] <= t[1] * 256 - 1 for _, m, c, _ in faces if m != "logo" for _, _, t in c):
         sys.exit("%s: the last quarter of ours.png is Pandachan's" % model)
@@ -460,8 +568,14 @@ def main():
         cast, shade, n_cast = cast + his, max(shade, r), n_cast + n
     first = [0, len(words)]
     words += cast
+    radii = [radius, shade]
+    if any(squint):                                      # (the body with the eyes shut tight, part PART + 2)
+        other_words, r = polygons(squinting(faces, panda, squint), model, both, TILES + (SQUINT, PANDA_SQUINT))
+        first.append(len(words))
+        words += other_words
+        radii.append(r)
     nodes = []
-    for k, r in enumerate((radius, shade)):
+    for k, r in enumerate(radii):
         nodes += [0x80000012, 0, 0, 0x20000000, 0, 0, 0, 0x01000000 | POLYGONS_AT + first[k], 0x01000000, r << 16 | r]
 
     pictures = []
@@ -474,18 +588,22 @@ def main():
         pictures.append(struct.pack(">2I", w, h) + b"".join(bytes(itertools.chain.from_iterable(p[::-1] for p in r)) for r in rows))
 
     # The file, big-endian: who he is; {where, what is there} once the game is ready; {which memory: 0 the processor's, 1 the culling RAM, 2 the polygon RAM; where; how many words;
-    # the words}, all in places that are empty; {where, what is there, what goes there}; and the two pictures
+    # the words}, all in places that are empty; {where, what is there, what goes there}; the two pictures; and his
+    # sounds, how many and their rate, then {bytes, the bytes up to a word}
     blocks = [(0, at, bytes(b) + bytes(-len(b) % 4)) for at, _, b in rooms.blocks if b]
-    blocks.append((0, DIRECTORY + 4 * PART, struct.pack(">2I", NODES_AT, NODES_AT + 10)))
+    blocks.append((0, DIRECTORY + 4 * PART, struct.pack(">%dI" % len(radii), *(NODES_AT + 10 * k for k in range(len(radii))))))
     blocks += [(1, NODES_AT, struct.pack(">%dI" % len(nodes), *nodes)), (2, POLYGONS_AT, struct.pack(">%dI" % len(words), *words))]
     listed = [(at, fv2.w(at), new) for at, new in sorted(changes.items()) if fv2.w(at) != new]
-    out = b"FV2ADD01" + struct.pack(">5I", ID, *READY, len(blocks), len(listed))
+    out = b"FV2ADD02" + struct.pack(">5I", ID, *READY, len(blocks), len(listed))
     out += b"".join(struct.pack(">3I", s, at, len(b) // 4) + b for s, at, b in blocks)
     out += b"".join(struct.pack(">3I", *c) for c in listed) + b"".join(pictures)
+    sounds = pack.saturn_effects(sat.effects, OWN_SOUNDS)
+    out += struct.pack(">2I", len(sounds), RATE) + b"".join(struct.pack(">I", len(b)) + b + bytes(-len(b) % 4) for b in sounds)
     out += struct.pack(">I", zlib.crc32(out))
     with open(a.out, "wb") as f: f.write(out)
-    print("  body %d faces, shadow %d, %d words; %s of the CROM; %d words changed" % (
-        len(faces) + len(panda), n_cast, len(words), " + ".join("%d bytes of %d" % (len(b), end - at) for at, end, b in rooms.blocks), len(listed)))
+    print("  body %d faces, shadow %d, %d words%s; %s of the CROM; %d words changed; sounds %s" % (
+        len(faces) + len(panda), n_cast, len(words), ", with the eyes shut tight" if any(squint) else "",
+        " + ".join("%d bytes of %d" % (len(b), end - at) for at, end, b in rooms.blocks), len(listed), ", ".join(str(len(b)) for b in sounds)))
     print("%s: %d bytes" % (a.out, len(out)))
 
 

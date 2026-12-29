@@ -33,6 +33,8 @@ The disc is the player's own (Saturn, Japan, Rev A), the ROM his own set. The fo
 | `nom-combat.png` | 80x16 | his name under his energy bar. 55 colours; the same |
 | `portrait.png` | any, 1024x1024 at most | a face for the select screen, kept in the file but not drawn (docs/fv2-custom-fighter.md, His portrait) |
 | `image-fin.png` | 4 wide for 3 high, 2048x1536 at most | the last picture of the ending he wins. Without it, the ending is the game's |
+| `ours-yeux-plisses.png` | 64x64 | his face with the eyes shut tight, for `HEAD_TILE` of `ours.png`. Without it, no such face |
+| `panda-yeux-plisses.png` | 128x128 | the same for Pandachan: her eyes as they are in `panda.png` (`PANDA_EYES`), squeezed |
 
 A face is seen from the side its normals point to, whatever the order of its corners.
 Two, four or eight times those sizes will do. Change one, run it again, start the game again: nothing is compiled. A save state made
@@ -68,7 +70,7 @@ one isn't as the file says, nothing goes in, and it says so. Memory only: the RO
 |---|---|
 | CROM `0xFFBA5F20`, `0xFF8DB110` | motions, moves, commands, textures, names, his record and its lists: 735 KB in two runs of zeros |
 | culling RAM, word `0x090000`; polygon RAM, word `0x0C0000` | two nodes, and 58,720 words of polygons: 396 and 1,922 of the two bodies, 470 of their shadows |
-| part directory, ids `0x1600`, `0x1601` | where those nodes are |
+| part directory, ids `0x1600` to `0x1602` | where those nodes are: the third is the body with the eyes shut tight |
 | record 15's place at `0x0007FA08` | his record, a copy with his lists, his places to be hit and his moves |
 | `0x000B4368`, `0xFF980008` | the moves' and the motions' tables, which go on from 3003 to 3163 |
 | texture sets 74 and 75 | one for each costume |
@@ -80,10 +82,20 @@ Three things of the game's make way:
   list of the motions' names, which only the game's debug windows read. Both are copied and pointed at.
 - **Del Sol's second costume** wears the head of record 15. The two instructions that fetched it (`0x00044298`) now name
   Sega's own record.
+- **His face**: the instruction that puts a fighter's head in its model (`0x000442DC`) jumps to a routine after the names'
+  code. For record 15 it puts the head in `models[12]`, where his head is part of the body, and for the others as before.
+  His moves set the face (event 16) as Saturn's do: 1, the eyes shut tight, is part `0x1602`.
 - **The names' page** is loaded by two short routines, written over a function nothing calls (`0x0003C90C`), at the end of
   the select screen's loading and of the fight's.
 
 Those last two are instructions, so the native code is made again after them, as it is for the select row.
+
+
+## His sounds
+
+The disc's own (`SE_GAME.BIN`, song 0x11: tracks 2, 6, 13 and 14) are in the file after the pictures (`FV2ADD02`: a count, a rate,
+then each sample's length and bytes, 8-bit signed). His moves ask for them as `A0 7E n`, a bank the game's sound driver has no use for;
+the host plays them over the board's (`custom_voices.h`), as it does the custom fighter's on `A0 7F`. `vf3run --wav` mixes them too.
 
 
 ## The select row
@@ -160,6 +172,5 @@ screen, press left once from the first cell.
 
 ## What is not done
 
-What the disc does and this game has no place for: the faces (event 16, he has one), three small effects (events 29, 30, 31), four sounds, and
-the second values of nine blows, which belong to a setting of the disc's own. He wears no armour, and the game still counts it. His name in the
+What the disc does and this game has no place for: three small effects (events 29, 30, 31), and the second values of nine blows, which belong to a setting of the disc's own. He wears no armour, and the game still counts it. His name in the
 ending is whatever the game has for id 15.

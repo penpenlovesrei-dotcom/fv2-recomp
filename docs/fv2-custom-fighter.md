@@ -33,6 +33,7 @@ python tools/fv2/mk_custom_body.py body.obj <folder of the pictures> -o fv2-cust
 | `nom-combat.png` | 80x16 | his name under his energy bar. 206 colours; the same |
 | `portrait.png` | any, 1024x1024 at most | his face on the select screen, shown 9 wide for 13 high. It can be half-transparent |
 | `image-fin.png` | 4 wide for 3 high, 2048x1536 at most | the last picture of the ending he wins. Without it, the ending is the game's |
+| `bouche-ouverte.png` | 32x64 | his mouth open, laid on the front of the head (`MOUTH_AT`). Without it, he keeps it shut |
 
 Two, four or eight times those sizes will do; the script makes them smaller, and the colours fewer. They come out in 32 steps each. In the model, an object is a part
 (the script lists their names) and its material says which picture it takes: `silver`, `green`, `logo`. Only the logo's
@@ -133,7 +134,8 @@ Those begin with the twelve bytes Kuhn's move for the same use begins with, so t
 | in reach from behind, standing or crouching | `if_throw 6`, `if_throw 7`, action `0xC80` |
 
 The disc has second values (frames, damage) for six moves, commands 25, 27 and 28, for one setting of its own; the usual
-ones are taken. The faces have no counterpart: he has none. For what the disc doesn't have he keeps this game's own moves, which are
+ones are taken. The faces (event 16) become this game's: face 0 is the head with its mouth open (part `0x103`, the head and
+`bouche-ouverte.png` on it), shown on his entrance and his win 709, as on the disc. For what the disc doesn't have he keeps this game's own moves, which are
 everybody's: all but four of those 39 are the same ones for all sixteen fighters. They are guarding on the move, running
 backwards, getting up from face down, breaking a fall, reaching for a throw, and being hit. Motion 576 is among his own but no
 command of his leads to it; it is in the file and nothing calls it. Motions 135, 586 and 587 have no place in this

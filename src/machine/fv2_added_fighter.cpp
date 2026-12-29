@@ -29,7 +29,8 @@ constexpr uint32_t CULLING = 1, POLYGONS = 2;    // (a block's memory; 0 the pro
 // The file, big-endian: "FV2ADD01"; his id; {where, what is there} once the game has loaded what he stands on; how many
 // blocks, how many changes; the blocks, {which memory, where, words, the words}; the changes, {where, what is there,
 // what goes there}; his face and the ending's last picture, each its width, its height and a word a pixel (0 by 0 for
-// none); and the CRC of all of it before.
+// none); and the CRC of all of it before. "FV2ADD02" has his sounds before the CRC: how many, their rate, and each
+// {bytes, the bytes up to a word}, signed 8-bit.
 bool Model3::load_added_fighter(const std::string &path, std::string &why)
 {
 	fighter_added = {};
@@ -40,7 +41,8 @@ bool Model3::load_added_fighter(const std::string &path, std::string &why)
 	for (size_t n; (n = fread(part.data(), 1, part.size(), f)) > 0 && d.size() < (32u << 20);) d.insert(d.end(), part.begin(), part.begin() + long(n));
 	fclose(f);
 	size_t p = 8;
-	bool good = d.size() >= 48 && d.size() % 4 == 0 && !memcmp(d.data(), "FV2ADD01", 8);
+	const bool sounds = d.size() >= 8 && !memcmp(d.data(), "FV2ADD02", 8);
+	bool good = d.size() >= 48 && d.size() % 4 == 0 && (sounds || !memcmp(d.data(), "FV2ADD01", 8));
 	auto be = [&]() -> uint32_t {
 		if (p + 4 > d.size()) { good = false; return 0; }
 		p += 4;
@@ -93,6 +95,17 @@ bool Model3::load_added_fighter(const std::string &path, std::string &why)
 		face->h = int(h);
 		face->px.reserve(size_t(w) * h);
 		for (uint32_t i = 0; i < w * h; i++) face->px.push_back(be());
+	}
+	if (good && sounds) {
+		const uint32_t n = be();
+		r.rate = be();
+		good = good && n <= 256 && r.rate >= 4000 && r.rate <= 48000;
+		for (uint32_t i = 0; good && i < n; i++) {
+			const uint32_t size = be();
+			if (!good || size > d.size() - p) { good = false; break; }
+			r.samples.emplace_back(d.begin() + long(p), d.begin() + long(p + size));
+			p += (size + 3) & ~3u;
+		}
 	}
 	if (!good || p + 4 != d.size() || r.record == 0) { why = "what it holds doesn't stand"; return false; }
 	fighter_added = std::move(r);

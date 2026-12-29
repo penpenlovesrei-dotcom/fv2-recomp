@@ -308,6 +308,8 @@ public:
 		std::vector<Block> blocks;
 		std::vector<FighterPack::Change> changes;
 		FighterPack::Face face, ending;
+		std::vector<std::vector<uint8_t>> samples;   // signed 8-bit; the game asks for one with A0 7E <number>
+		uint32_t rate = 0;
 		bool refused = false, in_rom = false;
 	};
 	AddedFighter fighter_added;

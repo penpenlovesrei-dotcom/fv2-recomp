@@ -35,6 +35,7 @@
 #include "../src/video/hud_names.h"
 #include "../src/video/dural_cell.h"
 #include "../src/sound/soundboard.h"
+#include "../src/host/custom_voices.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -218,6 +219,7 @@ int main(int argc, char **argv)
 	int flicker_saved = 0;
 	static SoundBoard sound;
 	static std::vector<int16_t> audio;
+	static CustomVoices voices;   // (the added fighters' noises over the board's, as the host mixes them: custom_voices.h)
 	if (!wav_path.empty()) {
 		sound.attach(&board.sound_rom, &board.samples);
 		// the music/effects split reads Virtua Fighter 3's sound driver (soundboard.h)
@@ -264,8 +266,16 @@ int main(int argc, char **argv)
 				                  said == dural_stage::Picker::waiting ? "waiting" : said == dural_stage::Picker::no_version ? "no Dural version" : said == dural_stage::Picker::vf3_version ? "VF3 version (the cave)" : "not this time", wait_s);
 			}
 		}
-		for (auto &m : act.marks)
+		for (auto &m : act.marks) {
 			if (!quiet) printf("frame %llu: mark %s\n", (unsigned long long)f, m.c_str());
+			// tests: "mark poke:ADDR=BYTE,..." writes those bytes once, at the game's own addresses (hex, then decimal)
+			if (m.rfind("poke:", 0) == 0)
+				for (const char *q = m.c_str() + 5; q && *q; q = strchr(q, ','), q = q ? q + 1 : nullptr) {
+					unsigned long pa = 0, pv = 0;
+					if (sscanf(q, "%lx=%lu", &pa, &pv) != 2) break;
+					if ((pa ^ 3) < board.ram.size()) board.ram[pa ^ 3] = uint8_t(pv);
+				}
+		}
 		static double t_board = 0, t_sound = 0, t_scene = 0;
 		static const bool prof = getenv("VF3_PROF") != nullptr;
 		if (static const char *vc = getenv("VF3_VERSUS_COUNT"); vc && board.profile->versus_count && long(f) == long(board.profile->boot_frames)) {
@@ -334,6 +344,8 @@ int main(int argc, char **argv)
 				custom_fighter = false;
 			} else if (!custom_moves.empty() && !board.load_fighter_pack(custom_moves, board.fighter_pack, why))
 				fprintf(stderr, "vf3run: %s: %s\n", custom_moves.c_str(), why == "none" ? "no such file" : why.c_str());
+			else if (!custom_moves.empty())
+				voices.load(0x7F, board.fighter_pack.samples, board.fighter_pack.rate);
 		}
 		if (custom_fighter) {   // (id 12's own data, once the boot has loaded the parts: fv2_custom_fighter.cpp)
 			const int r = board.fv2_custom_fighter(true);
@@ -349,7 +361,8 @@ int main(int argc, char **argv)
 			if (!board.load_added_fighter(kumachan, why)) {
 				fprintf(stderr, "vf3run: Kumachan: %s: %s\n", kumachan.c_str(), why == "none" ? "no such file" : why.c_str());
 				kumachan.clear();
-			}
+			} else if (!board.fighter_added.samples.empty())
+				voices.load(0x7E, board.fighter_added.samples, board.fighter_added.rate);
 		}
 		bool added_wrote = false;   // (some of what he changes is code: built again below, with the row)
 		if (!kumachan.empty()) {   // (once the boot has loaded what he stands on)
@@ -432,10 +445,14 @@ int main(int argc, char **argv)
 					fprintf(ml, "%llu %02x\n", (unsigned long long)f, board.midi.front());
 					fflush(ml);
 				}
-				sound.midi_in(board.midi.front());
+				voices.feed(board.midi.front(), [](uint8_t b) { sound.midi_in(b); });
 				board.midi.pop_front();
 			}
-			sound.run(1.0 / 57.524160, audio);
+			static std::vector<int16_t> frame_audio;
+			frame_audio.clear();
+			sound.run(1.0 / 57.524160, frame_audio);
+			voices.mix(frame_audio, sound.gain);
+			audio.insert(audio.end(), frame_audio.begin(), frame_audio.end());
 			if (getenv("VF3_DUMP_SOUND_RAM") && strstr((std::string(",") + getenv("VF3_DUMP_SOUND_RAM") + ",").c_str(), ("," + std::to_string(f + 1) + ",").c_str()))
 				for (int n = 0; n < 2; n++) {
 					std::vector<uint16_t> r(0x80000);
@@ -480,9 +497,10 @@ int main(int argc, char **argv)
 						fprintf(ml, "m %llu %zu %zu %08x %.0f %.0f %.0f %.2f %zu", (unsigned long long)f, v, j, mm.addr, sx, sy, z, mm.alpha, nv);
 						if (mm.meshes)
 							for (auto &me : *mm.meshes)
-								fprintf(ml, " t %d,%d %dx%d %d %d %d%d%d %d f%d%d%d%d%d%d%d w%d%d fog %.2f", me.x, me.y, me.width, me.height, me.page ^ mm.page, me.format, int(me.poly_alpha), int(me.texture_alpha),
+								fprintf(ml, " t %d,%d %dx%d %d %d %d%d%d %d f%d%d%d%d%d%d%d w%d%d fog %.2f spec %d %.2f %.0f", me.x, me.y, me.width, me.height, me.page ^ mm.page, me.format, int(me.poly_alpha), int(me.texture_alpha),
 								        int(me.alpha_test), me.verts.empty() ? -1 : int(me.verts[0].colour[3]), int(me.layered), int(me.trans_select), int(me.high_priority),
-								        int(me.lighting), int(me.fixed_shading), int(me.translator_map), int(me.micro), me.wrap_u, me.wrap_v, me.fog_intensity);
+								        int(me.lighting), int(me.fixed_shading), int(me.translator_map), int(me.micro), me.wrap_u, me.wrap_v, me.fog_intensity,
+								        int(me.specular), me.specular_value, me.shininess);
 						fprintf(ml, "\n");
 					}
 				}
