@@ -55,6 +55,11 @@ struct Mesh
 	std::vector<uint8_t> quads;
 	uint64_t key = 0;             // the polygon header bits that made it
 	bool injected = false;        // from the stage read from disk (r3d_inject.h): its texture is on that sheet, not the board's
+	// Where its colour came from: an entry of the colour table the game keeps in polygon RAM, or -1 when the
+	// polygon carried its own RGB. The game rewrites that table every frame, which is how Fighting Vipers 2
+	// gives its shadows the stage's colour: theirs is entry 16 (docs/fv2-ombres.md). A mesh holds one colour,
+	// so one entry; two entries that resolve to the same RGB share a mesh and the first one's index is kept.
+	int colour_index = -1;
 	// Which of the passes draws it: 0 the opaque layer, 1 and 2 the two translucent layers
 	bool in_layer(int layer, float node_alpha) const
 	{
@@ -65,6 +70,13 @@ struct Mesh
 	}
 };
 
+// Fighting Vipers 2's shadows: their polygons take their colour from this entry of the table, which the game
+// rewrites every frame with the stage's shadow colour (docs/fv2-ombres.md). It is that game's own marker for
+// them -- every other mesh of a fight frame carries its own RGB. Model::flattened says the same thing without
+// asking the game, and is what the renderer goes by; this is kept because it is also where the colour of a
+// shadow comes from, and because it is how the marker was first found.
+constexpr int SHADOW_COLOUR_INDEX = 16;
+
 using Meshes = std::shared_ptr<std::vector<Mesh>>;
 
 struct Model
@@ -73,9 +85,20 @@ struct Model
 	uint32_t addr = 0;     // where it came from (for matching between frames)
 	Mat4 matrix;           // model to view
 	float alpha = 1, scale = 1;
+	// A shadow is a model the game has flattened: its matrix carries a projection onto the floor, so the
+	// linear part is of rank two and the determinant is exactly zero. That is what a shadow IS, in both
+	// games, and it needs nothing a game puts there on purpose. Measured on a fight frame of Fighting
+	// Vipers 2: the 37 meshes the colour table marks (SHADOW_COLOUR_INDEX) are exactly the 37 under a flat
+	// matrix, no more and no fewer, while the other 479 are rigid. And on one of Virtua Fighter 3: ten
+	// models flat out of 345, the rest at a determinant of exactly 1 -- where the colour index says nothing
+	// at all, every mesh of that frame taking its colour from its vertices.
+	bool flattened = false;
 	int page = 0;          // the texture sheet flip from the nodes
 	int tex_x = 0, tex_y = 0;   // the texture offset from the nodes (Step 1.5 and later; 0 on Step 1.0)
 	uint32_t node_path = 0;   // a hash of the culling nodes above it (for matching between frames)
+	// debugging (VF3_MESH_AUDIT): the last matrix index applied on the way down to this model, and the
+	// viewport's matrix table, so that the matrix's own address in culling memory can be worked out
+	uint32_t matrix_index = 0, matrix_table = 0;
 };
 
 struct Viewport
@@ -157,6 +180,7 @@ private:
 	// 13.11 and texture NP 10.14. Everything after the first word is at an index two higher on those boards,
 	// which is what node_shift is.
 	int node_shift = 0;
+	uint32_t mat_table = 0, last_matrix = 0;   // debugging (VF3_MESH_AUDIT)
 	float vertex_scale = 1.0f / 128.0f;
 	float np_scale = 1.0f / 4096.0f;
 	int depth = 0;

@@ -177,6 +177,9 @@ int main(int argc, char **argv)
 	if (getenv("VF3_WIDEN")) scene_builder.widen = float(atof(getenv("VF3_WIDEN")));
 	static video::Scene scene;
 	static video::Raster raster;
+	// VF3_NO_GAME_SHADOWS=1: the game's own shadows left out, to see what is underneath and to check that
+	// entry 16 of its colour table really is all of them and only them (docs/fv2-ombres.md)
+	raster.drop_game_shadows = getenv("VF3_NO_GAME_SHADOWS") != nullptr;
 	raster.resize(video::W, video::H);
 	// --hd-dump: every distinct texture a polygon samples, written as the pack names them. Entirely passive --
 	// Raster::resolve_hd is only reached at all because the dump is on (Tex3dHd::active) -- and it needs the 3D

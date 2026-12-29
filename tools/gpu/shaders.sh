@@ -12,17 +12,24 @@ mkdir -p $OUT
 DXC=${DXC:-dxc}
 SPIRV_CROSS=${SPIRV_CROSS:-spirv-cross}
 NAMES=""
-for s in vs_poly fs_opq fs_tr fs_opq_q fs_tr_q vs_quad fs_fog fs_out fs_colour; do
+# fs_*_sh: the polygons' shaders with Fighting Vipers 2's shadows in them (FS_SHADOWS), drawn with only when they are on
+for s in vs_poly fs_opq fs_tr fs_opq_q fs_tr_q fs_opq_sh fs_tr_sh fs_opq_q_sh fs_tr_q_sh vs_quad fs_fog fs_out fs_colour vs_shadow fs_shadow; do
 	case $s in
 		vs_poly) D="-D VS_POLY"; P=vs_6_0;;
 		fs_opq) D="-D FS_POLY -D FS_LAYER=0"; P=ps_6_0;;
 		fs_tr) D="-D FS_POLY -D FS_LAYER=1"; P=ps_6_0;;
 		fs_opq_q) D="-D FS_POLY -D FS_LAYER=0 -D FS_QUADS"; P=ps_6_0;;
 		fs_tr_q) D="-D FS_POLY -D FS_LAYER=1 -D FS_QUADS"; P=ps_6_0;;
+		fs_opq_sh) D="-D FS_POLY -D FS_LAYER=0 -D FS_SHADOWS"; P=ps_6_0;;
+		fs_tr_sh) D="-D FS_POLY -D FS_LAYER=1 -D FS_SHADOWS"; P=ps_6_0;;
+		fs_opq_q_sh) D="-D FS_POLY -D FS_LAYER=0 -D FS_QUADS -D FS_SHADOWS"; P=ps_6_0;;
+		fs_tr_q_sh) D="-D FS_POLY -D FS_LAYER=1 -D FS_QUADS -D FS_SHADOWS"; P=ps_6_0;;
 		vs_quad) D="-D VS_QUAD"; P=vs_6_0;;
 		fs_fog) D="-D FS_FOG"; P=ps_6_0;;
 		fs_out) D="-D FS_OUT"; P=ps_6_0;;
 		fs_colour) D="-D FS_COLOUR"; P=ps_6_0;;
+		vs_shadow) D="-D VS_SHADOW"; P=vs_6_0;;
+		fs_shadow) D="-D FS_SHADOW"; P=ps_6_0;;
 	esac
 	$DXC -T $P -E main -HV 2021 -O3 $D -spirv -fspv-target-env=vulkan1.0 -fvk-use-dx-position-w -Fo $OUT/$s.spv src/gpu/r3d.hlsl
 	$DXC -T $P -E main -HV 2021 -O3 $D -Fo $OUT/$s.dxil src/gpu/r3d.hlsl

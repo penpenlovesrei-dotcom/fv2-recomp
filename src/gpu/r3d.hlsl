@@ -37,9 +37,10 @@ struct Draw
 struct Vp
 {
 	float4 sun;         // xyz, w intensity
-	float4 light;       // x ambient, y sun clamp (1/0), z the light intensity clamped at full (1/0: Step 1.0 only)
+	float4 light;       // x ambient, y sun clamp (1/0), z the light intensity clamped at full (1/0: Step 1.0 only),
+	                    // w how many of this viewport's units make one of the shadow casters' (0: not measured)
 	float4 spot_ellipse;
-	float4 spot_range;  // xy
+	float4 spot_range;  // xy; z which shadow map may judge this viewport (-1: both)
 	float4 spot_colour, spot_fog_colour;
 	float4 fog;         // rgb colour, a density
 	float4 fog2;        // x start, y attenuation, z ambient
@@ -92,19 +93,30 @@ PolyV main(VsIn i)
 #ifdef FS_POLY
 COMBINED BIND(0, 2) Texture2D<float4> odepth : register(t0, space2);
 COMBINED BIND(0, 2) SamplerState odepth_s : register(s0, space2);
-BIND(1, 2) ByteAddressBuffer texram : register(t1, space2);
+// Fighting Vipers 2's shadow map (VS_SHADOW above): the fighters' distance to the light. When shadow_on is 0
+// it is odepth bound a second time and nothing reads it -- a sampler must always have a texture.
+COMBINED BIND(1, 2) Texture2D<float4> smap : register(t1, space2);
+COMBINED BIND(1, 2) SamplerState smap_s : register(s1, space2);
+COMBINED BIND(2, 2) Texture2D<float4> smap2 : register(t2, space2);
+COMBINED BIND(2, 2) SamplerState smap2_s : register(s2, space2);
+BIND(3, 2) ByteAddressBuffer texram : register(t3, space2);
 // (raw buffers, read by byte offset: SDL_GPU's Direct3D 12 binds every storage buffer as a raw view, and a raw view
 // in a structured buffer's slot is undefined there: some cards, an AMD Radeon 780M and a GTX 970, drew nothing)
-BIND(2, 2) ByteAddressBuffer draws : register(t2, space2);
-BIND(3, 2) ByteAddressBuffer vps : register(t3, space2);
+BIND(4, 2) ByteAddressBuffer draws : register(t4, space2);
+BIND(5, 2) ByteAddressBuffer vps : register(t5, space2);
 BIND(0, 3) cbuffer Frame : register(b0, space3)
 {
-	float gx, xscale, yscale, frame_pad;
+	float gx, xscale, yscale, shadow_on;
+	float4 srow0, srow1, srow2, srow3;   // view space -> the first map's clip space, by rows
+	float4 trow0, trow1, trow2, trow3;   // the second map's, the same when there is only one
+	float4 shadow_k;                     // x: how much of the ambient the shadow takes as well (0: none)
+	float4 shadow_min;                   // rgb: the least a shadow leaves of the ground's colour (0: nothing kept)
+	float4 floorp;                       // the floor: xyz its direction, w its offset, in the casters' units
 };
 #ifdef FS_QUADS
 // the whole quads: each 256 bytes, its corners' x, y (the target's pixels), 1/w and a pad, then each corner's 11
 // attributes over w (view position, normal, u, v, fixed shade, back-face test, LOD base) and a pad
-BIND(4, 2) ByteAddressBuffer quads : register(t4, space2);
+BIND(6, 2) ByteAddressBuffer quads : register(t6, space2);   // (after the two shadow maps and the three buffers)
 static const float NEAR = 1e-3;   // (r3d_gpu.cpp's: a polygon's depth is NEAR / w)
 
 // a quad's 1/w at a point as split along one diagonal (0: corners 0-2, 1: 1-3), as the CPU's split_depth
@@ -348,6 +360,52 @@ FsOut main(PolyV i)
 		lobe = range * ell;
 		lobe_fog = enable * ell;
 	}
+	// Fighting Vipers 2's shadow: 0 where the light does not reach this pixel. It multiplies the SUN, not the
+	// colour, so a pixel in shadow keeps the viewport's ambient and its texture stays visible -- which the game's
+	// own shadow does not do: being opaque, it paints the ground over (docs/fv2-ombres.md).
+	float shade = 1;
+	float3 shade_dbg = 0, look_dbg = 0, under_dbg = 0;
+	// Only in the shaders built with FS_SHADOWS (the fs_*_sh of tools/gpu/shaders.sh), which r3d_gpu.cpp draws with
+	// when this port's shadows are on for the picture. With them off it draws with the shaders built without, the
+	// same code less this block: the block's mere presence moved the compiler's arithmetic elsewhere, and 4 pixels
+	// of a picture came out a step apart at stage 1 with the shadows off -- measured, and gone without it.
+#ifdef FS_SHADOWS
+	if (shadow_on > 0 && vp.light.w > 0) {
+		// the map is in the casters' units; this viewport's may be others (measure_scales in r3d_gpu.cpp)
+		const float4 wv = float4(i.view / vp.light.w, 1);
+		// Nothing below the floor takes a shadow. The game's own shadow is a quad IN the floor, so it never
+		// falls through it; ours is cast from a map and would, and on a stage whose floor is a grating it
+		// landed on the structure a metre under the openings -- measured, 1102 pixels of 13415.
+		const bool under = dot(floorp.xyz, wv.xyz) < floorp.w - 0.05;
+		// The two maps, and the darker of the two wins. At stages 3, 10 and 11 the game flattens each
+		// fighter along a light worked out from that fighter's position, so the two shadows do not share a
+		// direction and one map cannot hold both (r3d_gpu.cpp, fit_light). Everywhere else the second map
+		// holds the first's matrix and texture, and reading it twice costs a fetch that changes nothing.
+		const float4 lp = float4(dot(srow0, wv), dot(srow1, wv), dot(srow2, wv), dot(srow3, wv));
+		const float2 suv = float2(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+		const bool inside = lp.z >= 0.0 && lp.z <= 1.0 && all(suv >= 0.0) && all(suv <= 1.0);
+		// A fighter is judged by HIS map only; the ground, which carries none, by both.
+		const float only = vp.spot_range.z;
+		const bool use0 = only < 0.5, use1 = only < -0.5 || only > 0.5;
+		const float near_light = smap.SampleLevel(smap_s, saturate(suv), 0).r;
+		if (use0 && inside && !under && lp.z - 0.002 > near_light) shade = 0.0;
+		const float4 lq = float4(dot(trow0, wv), dot(trow1, wv), dot(trow2, wv), dot(trow3, wv));
+		const float2 tuv = float2(lq.x * 0.5 + 0.5, 0.5 - lq.y * 0.5);
+		const bool inside2 = lq.z >= 0.0 && lq.z <= 1.0 && all(tuv >= 0.0) && all(tuv <= 1.0);
+		const float near2 = smap2.SampleLevel(smap2_s, saturate(tuv), 0).r;
+		if (use1 && inside2 && !under && lq.z - 0.002 > near2) shade = 0.0;
+		// shadow_on 2 (VF3_SHADOW_DEBUG): what the lookup sees, painted instead of the picture --
+		// red and green the place read in the map, blue what was found there, black outside it
+		// rouge : le pixel est juge a l ombre ; vert : ce que la carte rend ; bleu : la lecture est dans la boite
+		shade_dbg = float3(1.0 - shade, near_light, inside ? 1.0 : 0.0);
+		// shadow_on 8 (VF3_SHADOW_DEBUG=7): why a pixel takes no shadow -- rouge : juge sous le sol ;
+		// vert : la lecture est dans la boite ; bleu : il est a l ombre
+		under_dbg = float3(under ? 1.0 : 0.0, inside ? 1.0 : 0.0, 1.0 - shade);
+		// shadow_on 3 (VF3_SHADOW_DEBUG=2): where this pixel reads the map, and how far it is along the
+		// light -- rouge et vert : l endroit lu dans la carte ; bleu : la distance a la lumiere
+		look_dbg = float3(saturate(suv), saturate(lp.z));
+	}
+#endif
 	if (d.flags & F_LIGHTING) {
 		float sun;
 		if (d.flags & F_FIXED) sun = i.misc.z;
@@ -357,11 +415,30 @@ FsOut main(PolyV i)
 		// the sun and ambient light, and the spotlight's colour on top: up to full on Step 1.0 (the sum too, as
 		// r3d_raster's) and past it on the later steppings, which some games drive beyond 100%. The CPU
 		// rasterizer has the same (r3d_raster.cpp)
+		// The shadow multiplies the SUN. A pixel in shadow therefore keeps the viewport's ambient whole --
+		// measured 0.6 on this stage -- which is why it stays light while the game's own opaque shadow
+		// paints the ground over. shadow_k.x takes some of that ambient as well: 0 is the game's own
+		// light untouched, 1 leaves a pixel in shadow with nothing at all.
+		// Out of the shadow, the sum exactly as before the shadows: the same sum written with shade = 1 is the
+		// same number on paper, not on the GPU -- measured, 4 pixels of a picture rounded one step apart at
+		// stage 1 with the shadows off.
 		float li = sun * vp.sun.w + vp.light.x;
+		if (shade < 1.0) li = sun * vp.sun.w * shade + vp.light.x * (1.0 - shadow_k.x * (1.0 - shade));
 		if (vp.light.z > 0) li = min(li, 1.0);
 		float3 l3 = li + vp.spot_colour.rgb * lobe;
 		if (vp.light.z > 0) l3 = min(l3, 1.0);
-		c.rgb *= l3;
+		// A viewport with no ambient (Dreamcast's training stage, once it is in) would go to pure black under a
+		// shadow: the ground keeps shadow_min there, and never more than it shows out of the shadow. The
+		// fighters' own viewports are left alone. shadow_min 0, the default: nothing changes.
+		if (shade < 1.0) {
+			float3 keep = 0;
+			if (vp.spot_range.z < 0) {
+				float lit = sun * vp.sun.w + vp.light.x;
+				if (vp.light.z > 0) lit = min(lit, 1.0);
+				keep = min(shadow_min.rgb, max(c.rgb * lit, 0.0));
+			}
+			c.rgb = max(c.rgb * l3, keep);
+		} else c.rgb *= l3;
 		if (d.flags & F_SPECULAR) {
 			float s;
 			const float exp_index[4] = { 8, 16, 32, 64 }, mult_index[4] = { 1.6, 1.6, 2.4, 3.2 };
@@ -374,6 +451,7 @@ FsOut main(PolyV i)
 				s = max(0.0, rz);
 			}
 			s *= d.spec_value * vp.sun.w;
+			if (shade < 1.0) s *= shade;
 			if (d.colour.a < 1.0) c.a = max(c.a, s);
 			c.rgb += s;
 		}
@@ -384,6 +462,19 @@ FsOut main(PolyV i)
 		float3 target = vp.fog.rgb * vp.fog2.z + vp.spot_fog_colour.rgb * vp.fog2.y * vp.fog.rgb * lobe_fog;
 		c.rgb += (target - c.rgb) * fog;
 	}
+	// shadow_on 8 (VF3_SHADOW_DEBUG=7): why a pixel takes no shadow
+	if (shadow_on > 7.5) c.rgb = under_dbg;
+	// shadow_on 7 (VF3_SHADOW_DEBUG=6): the place AFTER the layer's units are taken out, so every layer
+	// reads on the same ruler: view / scale * 0.05 + 0.5
+	else if (shadow_on > 6.5) c.rgb = i.view / max(vp.light.w, 1e-6) * 0.05 + 0.5;
+	// shadow_on 6 (VF3_SHADOW_DEBUG=5): the same, far coarser, for the viewports drawn at a big scale
+	else if (shadow_on > 5.5) c.rgb = i.view * 0.0005 + 0.5;
+	// shadow_on 5 (VF3_SHADOW_DEBUG=4): the pixel's place in its viewport's space, as view * 0.05 + 0.5
+	else if (shadow_on > 4.5) c.rgb = i.view * 0.05 + 0.5;
+	// shadow_on 4 (VF3_SHADOW_DEBUG=3): which viewport drew this pixel, as vp/16 in red
+	else if (shadow_on > 3.5) c.rgb = float3(float(d.vp) / 16.0, 0, 0);
+	else if (shadow_on > 2.5) c.rgb = look_dbg;
+	else if (shadow_on > 1.5) c.rgb = shade_dbg;
 #if FS_LAYER == 0
 	o.base = float4(c.rgb, 1);
 	o.t1 = 0;
@@ -393,6 +484,53 @@ FsOut main(PolyV i)
 	o.t = float4(c.rgb, min(c.a, 1.0));
 #endif
 	return o;
+}
+#endif
+
+// The shadow map (Fighting Vipers 2, docs/fv2-ombres.md): the fighters drawn once more, seen from the light the
+// game lights them with, their distance to it kept. Nothing else is written. It works on the SAME vertex buffer
+// as the picture, because a vertex already carries its position in the camera's space (VsIn's view) and every
+// viewport of a scene shares that camera -- so one matrix, view space to the light's clip space, is enough.
+#if defined(VS_SHADOW) || defined(FS_SHADOW)
+struct ShadowV
+{
+	float4 pos : SV_Position;
+	float dist : TEXCOORD0;
+};
+#endif
+
+#ifdef VS_SHADOW
+BIND(0, 1) cbuffer Light : register(b0, space1)
+{
+	float4 lrow0, lrow1, lrow2, lrow3;   // view space -> the light's clip space, by rows
+};
+struct ShadowIn
+{
+	float4 clip : TEXCOORD0;
+	float3 view : TEXCOORD1;
+	float3 normal : TEXCOORD2;
+	float4 misc : TEXCOORD3;
+	float lodbase : TEXCOORD4;
+	uint draw : TEXCOORD5;
+};
+ShadowV main(ShadowIn i)
+{
+	ShadowV o;
+	// view is already the position in the camera's space: the CPU keeps its attributes divided by w and puts
+	// w back on when it fills the vertex buffer (r3d_gpu.cpp), so nothing has to be undone here.
+	const float4 v = float4(i.view, 1);
+	o.pos = float4(dot(lrow0, v), dot(lrow1, v), dot(lrow2, v), dot(lrow3, v));
+	o.dist = o.pos.z;
+	return o;
+}
+#endif
+
+#ifdef FS_SHADOW
+// The distance kept as a colour, as the opaque layer keeps its own depth: a target that can be read back and
+// looked at, which a depth buffer cannot.
+float4 main(ShadowV i) : SV_Target0
+{
+	return float4(i.dist, 0, 0, 1);
 }
 #endif
 

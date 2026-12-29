@@ -715,6 +715,7 @@ struct settings
 	bool fs_window = false, fs_exclusive = false;
 	bool timings = false;    // F9: the timings in the title bar
 	bool smooth_bg = true;   // the 2D backgrounds (the layers below the 3D) scaled smoothly, not as blocks
+	bool enhanced_shadows = false;   // Fighting Vipers 2: the fighters' real shadows, drawn by the GPU (docs/fv2-ombres.md)
 	bool sharp_textures = true;   // the 3D's textures' mipmap levels for the picture's size (false: the arcade's, video::Raster::arcade_lod)
 	int filter = 0;          // the screen filter: 0 off, 1 scanlines, 2 CRT
 	OnlineSettings online;   // the Online page's
@@ -802,6 +803,7 @@ struct settings
 		flag("smooth_backgrounds", smooth_bg);
 		flag("background_filter", smooth_bg);   // (VF1's and VF2's name)
 		flag("sharp_textures", sharp_textures);
+		flag("enhanced_shadows", enhanced_shadows);
 		// (quad_rendering, Display > Quad rendering's (issue #39) up to v0.1.18-alpha: not read. The quads are always drawn
 		// as quads now, video::Raster::quad_rendering, an Off saved then too; the key isn't written again)
 		num("screen_filter", filter, 0, 2);
@@ -902,7 +904,7 @@ struct settings
 		if (fs_window) fprintf(f, "fullscreen_window = 1\n");
 		if (fs_exclusive) fprintf(f, "fullscreen_exclusive = 1\n");
 		if (!gpu3d_failed.empty()) fprintf(f, "gpu_3d_failed = %s\ngpu_3d_failed_build = %s\n", gpu3d_failed.c_str(), BUILD);
-		fprintf(f, "crt_colours = %d\nbrightness = %d\ngamma = %d\nsharp_textures = %d\n", crt_colours, brightness, gamma, int(sharp_textures));
+		fprintf(f, "crt_colours = %d\nbrightness = %d\ngamma = %d\nsharp_textures = %d\nenhanced_shadows = %d\n", crt_colours, brightness, gamma, int(sharp_textures), int(enhanced_shadows));
 		fprintf(f, "hud = %d\nvsync = %d\nframe_limit = %d\n", int(hud), int(vsync), frame_limit);
 		if (graphics) fprintf(f, "graphics = %d\n", graphics);
 		fprintf(f, "window_scale = %d\n", window_scale);
@@ -3159,6 +3161,8 @@ int main(int argc, char **argv)
 	const int auto_scale = scale;   // the player's scale while settings.ini has none (0: worked out above)
 	auto chosen_scale = [&] { return cfg.scale ? cfg.scale : auto_scale; };
 	static video::Raster raster;
+	int shadows_env = -1;        // VF3_SHADOWS / VF3_SHADOW_MAP over the menu's Enhanced shadows (-1: the menu's)
+	bool stage_changed = false;  // VF3_SHADOW_WHY: tell what the shadows do on the stage just entered
 	// ---- the 3D on the GPU ----
 	static R3dGpu gpu3d;
 	struct { bool on = false, failed = false, checked = false; int misses = 0; uint64_t check_from = 0; SDL_Texture *tex = nullptr; int w = 0, h = 0, k = 1; double cpu_ms = 0, gpu_ms = 0; } g3;
@@ -3181,6 +3185,14 @@ int main(int argc, char **argv)
 			if (software && r3d_mode == R3D_AUTO)
 				{ fprintf(stderr, "the 3D on the GPU: %s draws on the CPU, so Auto uses the CPU's 3D (faster here)\n", name); on_cpu_because(tr::CPU_WHY_NO_DRIVER, tr::CPU_TODO_INSTALL); }
 			else if (gpu3d.init(gd)) {
+				// VF3_SHADOW_MAP=<game frame>: this port's own shadows, and the map written to
+				// build/shadow_map.png at that frame. They are only switched on once the start-up check
+				// has compared the GPU's picture with the CPU's: with them on the two differ by design,
+				// and the check would read that as a GPU drawing wrongly.
+				// VF3_SHADOWS=0/1 says plainly whether they are wanted, so the same frame can be drawn
+				// both ways; asking for the map implies them.
+				if (const char *sw = getenv("VF3_SHADOWS")) shadows_env = atoi(sw) != 0;
+				else if (getenv("VF3_SHADOW_MAP")) shadows_env = 1;
 				g3.on = true;
 				fprintf(stderr, "the 3D on the GPU: started in %.0f ms (checked against the CPU's picture before it's trusted)\n",
 						std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
@@ -3537,6 +3549,65 @@ int main(int argc, char **argv)
 		if (hidden_3d) on_gpu = g3_shown;   // (the picture shown before, all under the 2D)
 		else if (g3.on && g3_texture() && !game.view.tex.empty()) {
 			const auto tg = std::chrono::steady_clock::now();
+			// this port's shadows replace the game's: when they are on, its own are left out (r3d_raster.h).
+			// Not before the start-up check has run on the picture as the game draws it.
+			// (Fighting Vipers 2's only: Virtua Fighter 3 does not flatten its shadows onto a plane, r3d_gpu.cpp)
+			gpu3d.shadows = (shadows_env >= 0 ? shadows_env == 1 : cfg.enhanced_shadows) && m3::is_fv2(board.profile) && g3.checked && gpu3d.has_shadows;
+			// The frame asked for, or the first one drawn after it: the host does not draw a picture for
+			// every game frame, so asking for an exact match is how a hook comes out silent for no reason.
+			if (const char *at = getenv("VF3_SHADOW_MAP"); at && getenv("VF3_SHADOW_DEBUG")) {
+				static bool said_once = false;
+				gpu3d.debug_now = !said_once && game_frame >= strtoull(at, nullptr, 10);
+				if (gpu3d.debug_now) said_once = true;
+			}
+			// the first picture of a stage tells what the shadows do on it (VF3_SHADOW_WHY)
+			if (stage_changed) { gpu3d.debug_now = true; stage_changed = false; }
+			// Which arena is loaded, for the shadow code: STAGE_TEST__ROB_LIGHT (0x0058FD90) holds the
+			// record charger_fiche_decor landed on, and the records are 0x70 bytes from 0x0007516C, so the
+			// index is a subtraction. A pointer that does not land on a record exactly, or lands past the
+			// twenty-seven, leaves it at -1 and the shadow code reads the light as it always did.
+			gpu3d.arena = -1;
+			if (board.ram.size() > 0x58FD94) {
+				uint32_t fiche = 0;
+				for (int k = 0; k < 4; k++) fiche = (fiche << 8) | board.ram[(0x58FD90 + uint32_t(k)) ^ 3];
+				if (fiche >= 0x7516C && (fiche - 0x7516C) % 0x70 == 0 && (fiche - 0x7516C) / 0x70 < 27)
+					gpu3d.arena = int((fiche - 0x7516C) / 0x70);
+			}
+			// ROOM_00, TOWER and BUILDING: the light over a fighter depends on where he stands (the game's 0x717FC;
+			// his place is at +0x10 and +0x18 of his block). Worked out here, as the shadow code has no RAM to read.
+			gpu3d.local_light_ok = false;
+			if (const int ar = gpu3d.arena; (ar == 3 || ar == 10 || ar == 11) && board.ram.size() > 0x707520) {
+				auto place = [&](uint32_t ad) {
+					uint32_t v = 0;
+					for (int k = 0; k < 4; k++) v = (v << 8) | board.ram[(ad + uint32_t(k)) ^ 3];
+					float f;
+					memcpy(&f, &v, 4);
+					return f;
+				};
+				gpu3d.local_light_ok = true;
+				for (int q = 0; q < 2; q++) {
+					const float px = place(q ? 0x707510 : 0x700510), pz = place(q ? 0x707518 : 0x700518);
+					const float up = ar == 3 ? 3.0f : 5.0f, side = ar == 3 ? -1.0f : 1.0f;
+					const float l = std::sqrt(px * px + pz * pz + up * up);
+					if (!std::isfinite(l)) { gpu3d.local_light_ok = false; break; }
+					gpu3d.local_light[q][0] = side * px / l;
+					gpu3d.local_light[q][1] = up / l;
+					gpu3d.local_light[q][2] = side * pz / l;
+				}
+			}
+			// The least colour a shadow leaves on the ground (r3d_gpu.h). Dreamcast's training stage, put in the
+			// game's TEST arena from VF3_SCENE's folder (decor_test.cpp), is drawn in a viewport of its own with no
+			// ambient, so a shadow there would be pure black: it keeps 242229, the colour of its own shadows on
+			// screen. Everywhere else 0, nothing kept, as the stages have their ambient. VF3_SHADOW_MIN=<RRGGBB>
+			// sets it for every stage instead.
+			{
+				uint32_t c = (video::injected_scene() && board.fv2_test_stage()) ? 0x242229u : 0;
+				if (const char *mn = getenv("VF3_SHADOW_MIN")) c = uint32_t(strtoul(mn, nullptr, 16));
+				for (int k = 0; k < 3; k++) gpu3d.shadow_min[k] = float((c >> (16 - 8 * k)) & 255) / 255.0f;
+			}
+			// the game's own shadows stay in the list the GPU renderer reads -- they mark the floor, which is how
+			// it measures the units each layer is drawn in -- and it leaves them out of the picture itself
+			raster.drop_game_shadows = false;
 			raster.prepare(*s);
 			// THE TEXTURE PACK'S PLACE FOR EACH POLYGON, HERE TOO. The GPU renderer reads it out of `raster` exactly
 			// as the CPU rasteriser does, and the CPU one works it out inside its own render(): without this line the
@@ -3558,6 +3629,47 @@ int main(int argc, char **argv)
 				// (checked: the CPU's drawing buffers let go, made again if it ever draws: at 2x with 3x antialiasing on
 				// a Steam Deck they were near 500 MB of its shared memory, kept for nothing)
 				if (on_gpu && g3.checked) raster.drop_buffers();
+				// VF3_GPU_SHOT=<game frame>: the GPU's own 3D read back at that frame, to build/gpu_shot.png --
+				// the only way to look at what it drew, since its picture never comes back otherwise
+				static bool shot_done = false;
+				if (const char *gs = getenv("VF3_GPU_SHOT"); gs && rendered && !shot_done && game_frame >= strtoull(gs, nullptr, 10)) {
+					shot_done = true;
+					std::vector<uint32_t> gp;
+					if (gpu3d.read_output(gp)) {
+						const int k = aa_now();
+						write_png("build/gpu_shot.png", gp.data(), raster.width() / k, raster.height() / k);
+						fprintf(stderr, "the GPU's 3D at frame %llu: build/gpu_shot.png\n", (unsigned long long)game_frame);
+					}
+				}
+				static bool map_done = false;
+				if (const char *sm = getenv("VF3_SHADOW_MAP"); sm && !map_done && game_frame >= strtoull(sm, nullptr, 10)) {
+					map_done = true;
+					// both of them: stages 3, 10 and 11 flatten each fighter along a light of its own, so
+					// there are two maps there and one everywhere else (r3d_gpu.cpp, fit_light)
+					for (int which = 0; which < 2; which++) {
+						std::vector<float> dm;
+						int side = 0;
+						if (!gpu3d.read_shadow_map(dm, side, which) || side <= 0) {
+							if (!which) fprintf(stderr, "shadow map at frame %llu: could not be read back\n",
+							                    (unsigned long long)game_frame);
+							continue;
+						}
+						std::vector<uint32_t> px(dm.size());
+						size_t drawn = 0;
+						for (size_t i = 0; i < dm.size(); i++) {
+							const float v = std::clamp(dm[i], 0.0f, 1.0f);
+							if (v < 0.999f) drawn++;
+							const uint32_t g = uint32_t(v * 255.0f + 0.5f);
+							px[i] = 0xFF000000u | (g << 16) | (g << 8) | g;
+						}
+						char name[64];
+						snprintf(name, sizeof(name), "build/shadow_map%s.png", which ? "_2" : "");
+						write_png(name, px.data(), side, side);
+						fprintf(stderr, "shadow map %d at frame %llu: %zu x %zu, %zu texels drawn (%.2f %%)\n",
+						        which, (unsigned long long)game_frame, size_t(side), size_t(side), drawn,
+						        100.0 * double(drawn) / double(dm.size()));
+					}
+				}
 			}
 		}
 		if (!on_gpu && !hidden_3d) {
@@ -4634,6 +4746,12 @@ int main(int argc, char **argv)
 		p.items.push_back({ tr::D_TEXTURES, tr::D_TEXTURES_HELP,
 			[&] { return std::string(cfg.sharp_textures ? tr::D_SHARP : tr::D_ARCADE); },
 			[&](int) { cfg.sharp_textures = !cfg.sharp_textures; video::Raster::arcade_lod = !cfg.sharp_textures; cfg_dirty = true; } });
+		if (m3::is_fv2(board.profile)) {
+			p.items.push_back({ tr::D_SHADOWS, tr::D_SHADOWS_HELP,
+				[&] { return on_off(cfg.enhanced_shadows); },
+				[&](int) { cfg.enhanced_shadows = !cfg.enhanced_shadows; cfg_dirty = true; } });
+			p.items.back().below = [&] { return cfg.enhanced_shadows && !(g3.on && gpu3d.has_shadows) ? std::string(tr::D_NOT_WITH_RENDERER) : std::string(); };
+		}
 		p.items.push_back({ tr::D_SMOOTH_MOTION, tr::D_SMOOTH_MOTION_HELP,
 			[&] { return cfg.smooth && gov.smooth_off ? std::string(tr::D_SMOOTH_BUSY) : on_off(cfg.smooth); },
 			[&](int) { cfg.smooth = !cfg.smooth; cfg_dirty = true; gov_fresh(); } });
@@ -6732,6 +6850,140 @@ int main(int argc, char **argv)
 					stage_pick_say(said, wait_s);
 				}
 				team_mode_sync();
+				// VF3_FORCE_STAGE=<0..26>: Fighting Vipers 2's stage number, held at STAGE_TEST__STAGE
+				// (0x0058FD9F, one byte; the debug names the program carries). FUN_0001809C takes the
+				// stage's record from the table of pointers at 0x0008D118 with it, and that record carries
+				// the light, the colour and the shadow switch at +0x6E -- so writing it is how the stages
+				// that switch the shadow off are reached without playing to them (docs/fv2-ombres.md).
+				if (const char *fs = getenv("VF3_FORCE_STAGE");
+				    fs && board.ram.size() > 0x58FD9F) board.ram[0x58FD9F ^ 3] = uint8_t(atoi(fs));
+				// VF3_STAGE=<0..12>: the arena the first arcade fight is fought in, chosen where the game
+				// chooses it, so that EVERYTHING follows -- record, light, geometry and textures.
+				//
+				// FUN_00071300 is what sets the stage. It reads the number out of a byte table, not out of
+				// anything a port can reach: at 0x0007160C it does `lbzx r30, r11, r9` with r11 = 0x000B4100,
+				// and at 0x000716B8 it writes that r30 into STAGE_TEST__STAGE and goes on to take the record
+				// from the table at 0x0008D118 (which it builds four instructions later). The table at
+				// 0x000B4100 holds arena numbers, all within 0..12, and its first entry is 09 -- which is why
+				// every first fight is at the dam, measured over four character picks.
+				//
+				// Writing the number anywhere downstream does not work, and both ways were measured: pointing
+				// the record table (what this knob used to do) brings the arena's geometry but leaves the dam's
+				// textures, and poking STAGE_TEST__STAGE itself leaves the record on the dam, since the game
+				// rewrites that byte from r30 before the loader runs. One byte of this table does all of it.
+				if (const char *vs = getenv("VF3_STAGE"); vs && board.ram.size() > 0xB4104)
+					board.ram[0xB4100 ^ 3] = uint8_t(atoi(vs));
+				// VF3_EJECT=<image>[,<x>[,<y>]]: player 1 put outside the ring at that frame, which is how a
+				// RING OUT is reached without playing to one. His block is at 0x00700500 (player 2's at
+				// 0x00707500) and his place is the three floats at +0x10, +0x14, +0x18 -- found by taking RAM
+				// at two frames of the same fight and keeping what moved: x sits within the ring's half side
+				// (CONFIG__STAGE_X, 5.0), y is the height above the floor and is zero standing, z is the depth.
+				// Measured at the dam: moved sideways to x = 20 the game plays on, but dropped to y = -4 it
+				// sets ring_out by itself on the next picture. Written for a few frames so the game's own step
+				// cannot put it straight back.
+				if (const char *es = getenv("VF3_EJECT"); es && board.ram.size() > 0x700520) {
+					const unsigned long long at = strtoull(es, nullptr, 10);
+					const char *comma = strchr(es, ',');
+					const float x = comma ? float(atof(comma + 1)) : 20.0f;
+					const char *comma2 = comma ? strchr(comma + 1, ',') : nullptr;
+					const float y = comma2 ? float(atof(comma2 + 1)) : 0.0f;
+					if (game_frame >= at && game_frame < at + 4) {
+						uint32_t bits;
+						memcpy(&bits, &x, 4);
+						for (int k = 0; k < 4; k++)
+							board.ram[(0x700510 + uint32_t(k)) ^ 3] = uint8_t(bits >> (24 - 8 * k));
+						if (comma2) {
+							memcpy(&bits, &y, 4);
+							for (int k = 0; k < 4; k++)
+								board.ram[(0x700514 + uint32_t(k)) ^ 3] = uint8_t(bits >> (24 - 8 * k));
+						}
+					}
+				}
+				// VF3_SHADOW_WHY: where the two fighters are, every 30 frames -- the three floats at +0x10,
+				// +0x14, +0x18 of each block. It is how a teleport is checked to have landed at all.
+				if (getenv("VF3_SHADOW_WHY") && board.ram.size() > 0x707520) {
+					static unsigned tick = 0;
+					if (++tick % 30 == 0) {
+						auto fl = [&](uint32_t ad) {
+							uint32_t v = 0;
+							for (int k = 0; k < 4; k++) v = (v << 8) | board.ram[(ad + uint32_t(k)) ^ 3];
+							float f;
+							memcpy(&f, &v, 4);
+							return f;
+						};
+						fprintf(stderr, "places : j1 [%.3f %.3f %.3f]  j2 [%.3f %.3f %.3f], image %llu\n",
+							double(fl(0x700510)), double(fl(0x700514)), double(fl(0x700518)),
+							double(fl(0x707510)), double(fl(0x707514)), double(fl(0x707518)),
+							(unsigned long long)game_frame);
+					}
+				}
+				// A RING OUT, as the game itself calls it. rob_flag, the status word at the head of each
+				// fighter's block (0x00700500 and 0x00707500), has 32 bits Sega named one by one in the table
+				// of name pointers at 0x0007A1FC, bit 31 first. ring_out is the seventeenth name, so bit 15 --
+				// checked twice against the two bits already settled in docs/fv2-honey.md: rob_calc is the
+				// sixteenth and bit 16, hadaka the thirty-first and bit 1.
+				// VF3_RINGOUT=<image>: that bit set on player 1 at that frame, to see what the game does with it.
+				if (board.ram.size() > 0x707504) {
+					auto flag = [&](uint32_t a) {
+						uint32_t v = 0;
+						for (int k = 0; k < 4; k++) v = (v << 8) | board.ram[(a + uint32_t(k)) ^ 3];
+						return v;
+					};
+					if (const char *ro = getenv("VF3_RINGOUT")) {
+						const unsigned long long at = strtoull(ro, nullptr, 10);
+						if (game_frame >= at && game_frame < at + 3)
+							board.ram[(0x700502) ^ 3] = uint8_t(board.ram[(0x700502) ^ 3] | 0x80);
+					}
+					if (getenv("VF3_SHADOW_WHY")) {
+						static bool was[2] = {};
+						for (int q = 0; q < 2; q++) {
+							const bool now = (flag(q ? 0x707500 : 0x700500) & 0x8000) != 0;
+							if (now != was[q]) {
+								was[q] = now;
+								fprintf(stderr, "ring_out joueur %d : %s, image %llu" "\n", q + 1,
+									now ? "pose" : "retire", (unsigned long long)game_frame);
+							}
+						}
+					}
+				}
+				// VF3_SHADOW_WHY: the stage this port is on, said once each time it changes, with the
+				// picture that follows asked to tell what the shadows are doing on it. A player who
+				// sees something wrong on a stage can then name it, instead of describing it.
+				if (getenv("VF3_SHADOW_WHY") && board.ram.size() > 0x58FD9F) {
+					static int said_stage = -1;
+					static uint32_t said_fiche = 0;
+					const int st = board.ram[0x58FD9F ^ 3];
+					// The stage's own name, the one Sega wrote. charger_fiche_decor indexes the table of stage
+					// records at 0x0008D118 by STAGE_TEST__STAGE and keeps the record it lands on in
+					// STAGE_TEST__ROB_LIGHT (0x0058FD90); the record's second word points at the name --
+					// "DAM" at stage 9, "BUILDING" at 11, "FINISH00" at 13. Read, not guessed. The record is
+					// filled when the stage loads, well after the number is set, so the name is said when the
+					// record changes and not only when the number does.
+					const auto mot = [&](uint32_t a) {
+						uint32_t v = 0;
+						for (int k = 0; k < 4; k++) v = (v << 8) | board.ram[(a + uint32_t(k)) ^ 3];
+						return v;
+					};
+					const uint32_t fiche = mot(0x58FD90);
+					if (st != said_stage || fiche != said_fiche) {
+						said_stage = st;
+						said_fiche = fiche;
+						char nom[32] = {};
+						if (size_t(fiche) + 8 < board.ram.size()) {
+							const uint32_t at = mot(fiche + 4);
+							for (int k = 0; k + 1 < int(sizeof(nom)) && size_t(at) + size_t(k) < board.ram.size(); k++) {
+								const uint8_t c = board.ram[(at + uint32_t(k)) ^ 3];
+								if (c < 32 || c >= 127) break;
+								nom[k] = char(c);
+							}
+						}
+						float ring = 0;
+						const uint32_t rb = mot(fiche + 0x30);
+						memcpy(&ring, &rb, 4);
+						fprintf(stderr, "decor %d, nom \"%s\" (fiche %06X, +0x30 = %g)\n", st, nom, fiche, double(ring));
+						stage_changed = true;
+					}
+				}
 				// The arcade's test menu (RAM 0x102002, the profile's test_menu, is 4 while it's up; 0 at the attract, a fight, the boot): Down
 				// moves (the service button) and Start selects (the test button), any pad or key, as VF1's and VF2's;
 				// the menu's Service menu presses test once the game is past its boot; leaving it, the PC way restarts
