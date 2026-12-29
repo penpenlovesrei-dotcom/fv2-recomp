@@ -40,9 +40,9 @@ to 120 pictures a second and the 3D on the GPU.</b></p>
 > still runs Virtua Fighter 3 (`--game vf3`) -- for that game, go upstream, which is where its releases and its
 > support are.
 
-This branch, `fv2-yakuza-stable34`, is the fork's stable line: the latest package, `fv2-stable-3.5`, is tagged on it,
-and what came after (the Dreamcast's training stage and ending, Pepsiman and Kumachan) is in its source only for now,
-until the next package.
+This branch, `fv2-yakuza-stable35`, is the fork's stable line: the latest package, `fv2-stable-3.5`, is tagged on it,
+and what came after (the Dreamcast's training stage and ending, Pepsiman and Kumachan, the enhanced shadows) is in its
+source only for now, until the next package.
 
 ## About
 
@@ -177,6 +177,11 @@ All of it on Fighting Vipers 2 only; Virtua Fighter 3 plays as upstream has it.
   his moves from your own Saturn *Fighting Vipers* disc: [docs/fv2-custom-fighter.md](docs/fv2-custom-fighter.md).
 - **Kumachan** (`--kumachan`, or Versus > KUMACHAN), the bear of the first game, likewise, on the id this game names
   KUMA and never uses, with or without Pepsiman: [docs/fv2-kumachan.md](docs/fv2-kumachan.md).
+- **Enhanced shadows** (Display > Quality > Enhanced shadows, off unless asked for): the fighters' real shapes cast
+  along the stage's own light, in place of the flat pieces the board lays on the floor, and on the fighters
+  themselves; the floor's texture stays readable in them. On the GPU's 3D only (checked on Vulkan; built for
+  Direct3D 12 but not checked there yet; off on Macs). Off, the picture is the one from before to the pixel:
+  [docs/fv2-ombres.md](docs/fv2-ombres.md).
 
 ## Documents
 
@@ -199,7 +204,7 @@ build/bin/fv2 path/to/fvipers2.zip --game fvipers2
 ```
 
 - `jouer-fv2.cmd` opens the game; `play-fv2-custom.cmd` and `play-fv2-kumachan.cmd` open it with Pepsiman or
-  Kumachan.
+  Kumachan; `play-fv2-shadows.cmd` with the enhanced shadows on.
 - `construire.cmd` builds the headless tools (`vf3run`, `vf3lock`); `lancer-fv2.cmd` runs the game on the
   interpreter, headless, and reports its state; `verifier-vf3.cmd` checks that Virtua Fighter 3 still plays as
   upstream's.
