@@ -128,12 +128,20 @@ doesn't bend, so he takes them as a whole.
 | jumping while running (58: `0x40000`) | `if_noted 20` |
 | a throw that goes on from another, read only once that one has begun (13 on a throw) | the throw itself, action `0xC00`, with no reach before it: the reach would find no one to take, the other being held already. Three strings of throws are his (677, 721, 733); while one runs the game keeps the next command and plays it at the move's first free frame, so it is entered during the throw before, the stick as he faces then |
 | event 14, the camera shakes | event 15, `event_shake`, as strong |
+| a shoulder blow, which every fighter has (546-556, 748, 749: status `0x800000`), and what follows when it meets the other's (42: `0x800000`) | status `0x2`, as this game's own (892, 914, 1367...), and `if_foe 30`. Under `0x100`, where the bit fell read the other way round like the rest, his 751 still came out, but a fighter of this game who met his 548 had nothing to follow with |
 
 The places a blow can hit are Saturn's, where they are the same for all its fighters: twenty of the thirty-two balls take their size and place on the
 bone from there; the rest had no counterpart and keep this game's. He has no voice in either game.
 
 Of the 75 moves his commands name, 73 come out of the game's own routine when the right keys are played to it. The other two, a second
-throw from behind standing and crouching, ask for a direction that doesn't exist, on the disc already.
+throw from behind standing and crouching, ask for a direction that doesn't exist, on the disc already. Five want more than a key:
+
+| move | how |
+|---|---|
+| 293, 294 | a high jump, up held some 16 frames, then D+K or K |
+| 718 | a running jump: F, F held, then UF and K together, the K on the take-off |
+| 323 | his back to the other, who is against the wall: P, P, P, P: the third 1 to 4 frames after the second, the fourth 7 to 9 after the third, a narrow window |
+| 751 | B+K at the same time as the other's shoulder blow (B+P for most of this game's fighters), then B+K again while the two are locked |
 
 
 ## The rules it keeps

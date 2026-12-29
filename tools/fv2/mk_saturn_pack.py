@@ -307,8 +307,11 @@ FACES = {0: 1, 1: 0, 2: 0}
 
 
 def status(v):
-    """Saturn's word read from the other end; the bit for running alone has moved."""
-    return reverse(v & ~0x08000000) | (8 if v & 0x08000000 else 0)
+    """Saturn's word read from the other end; two bits have moved: running's, and 0x800000, the shoulder blows all
+    fighters have (546-556, 748, 749), whose follow-ups ask whether the other is in one too, the two blows met
+    (Kumachan's 548 then 751): FV2's are 0x2 (its own fighters' 892, 914, 1367... and their if_foe 30), and under
+    0x100 a fighter of FV2's who meets one of Kumachan's had nothing to follow it with."""
+    return reverse(v & ~0x08800000) | (8 if v & 0x08000000 else 0) | (2 if v & 0x800000 else 0)
 
 
 def follows(c, at):
