@@ -141,7 +141,7 @@ backwards, getting up from face down, breaking a fall, reaching for a throw, and
 command of his leads to it; it is in the file and nothing calls it. Motions 135, 586 and 587 have no place in this
 game's list and are left out.
 
-Of the 84 moves his commands name, 82 come out of the game's own routine when the right keys are played to it. Twelve want
+Of the 84 moves his commands name, 83 come out of the game's own routine when the right keys are played to it. Thirteen want
 more than a key, or keys the batteries don't play:
 
 | move | how |
@@ -155,15 +155,21 @@ more than a key, or keys the batteries don't play:
 | 337 | the same, the guard let go a frame before P+G, close to the other: a throw |
 | 754 | B+K at the same time as the other's shoulder blow (B+P for most of this game's fighters), then B+K again while the two are locked |
 | 78 | both in a high jump, close, B+P+K+G: a throw in the air |
+| 101 | his back to the wall, a high jump back into it (UB held some 16 frames, then B), U+P: 298 springs him off the wall; U+P again within some 60 frames |
 
-The last two don't come out:
+101 asks for Saturn's mark `0x1000` (here `if_noted 23`, bit `0x100`, which seven of this game's own fighters read in
+most of their blows in the air). On the disc (program `AAFV.BIN`) the high jump with no button, case `0x300`, sets
+`0x40000000` (here `0x40000`, Kuhn's case does the same) if the stick isn't held the way he jumped. Touching a wall high
+enough with flight left, he then springs off it of himself (`0x0600E032`): he turns, gets `0x1000` (`0x0600E2E4`) for a
+count of frames, and U+P is 101. This game never runs that case in a plain jump, its own fighters' neither: here the
+spring is 298 started against the wall, and the mark comes with it.
 
-- 462, a punch in a short jump (Saturn's fourth place), lands at its frame 32. This game starts a blow in the air only if
-  the fighter has that many frames of flight left, and a short jump here has 23. Whether the disc's short jump is longer
-  isn't known.
-- 101, a punch in a high jump with up held, asks for Saturn's mark `0x1000` (here `if_noted 23`, bit `0x100`). This game
-  sets that bit when a move that leaps of its own takes off from the ground (298 started on the ground), never during a
-  plain jump; what sets Saturn's isn't known.
+462 doesn't come out, on the disc either. It is a punch in a short jump (Saturn's fourth place: in the air with the
+short jump's mark in the kind, `0x06015754`), and lands at its frame 32. The disc's command 50 (`0x06015ED8`, its test at
+`0x06016374`) starts a blow in the air only if the frames of flight left are at least the halfword at +6 of the blow's
+command 3, this game's rule too. The disc's jump lasts 46 frames, 24 for the short one (`0x0600CE3A`); what adds frames
+comes only after springing off a wall (`0x0600E538`), and that is armed in the high jump alone. None of his moves that
+leap of their own (command 9) has the short jump's mark.
 
 
 ## The rules it keeps
