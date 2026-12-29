@@ -126,6 +126,7 @@ doesn't bend, so he takes them as a whole.
 | soon after a blow that lets a throw follow (54: `0x400`; 60) | `if_throw 20`; `follow_throw` |
 | a blow that becomes a throw where it hits (`0x3000`); on one who lies there (`0x2F01`) | action `0x2000`; `0x2310` |
 | jumping while running (58: `0x40000`) | `if_noted 20` |
+| a throw that goes on from another, read only once that one has begun (13 on a throw) | the throw itself, action `0xC00`, with no reach before it: the reach would find no one to take, the other being held already. Three strings of throws are his (677, 721, 733); while one runs the game keeps the next command and plays it at the move's first free frame, so it is entered during the throw before, the stick as he faces then |
 | event 14, the camera shakes | event 15, `event_shake`, as strong |
 
 The places a blow can hit are Saturn's, where they are the same for all its fighters: twenty of the thirty-two balls take their size and place on the

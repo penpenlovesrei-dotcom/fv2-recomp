@@ -450,6 +450,9 @@ def saturn_cases(data):
     return cases
 
 
+CHAINED = []                                             # (the throws that go on from another: tests)
+
+
 def convert_script(data, fv2, number, reach, dropped):
     """Saturn's own commands first, and then what FV2 has and Saturn didn't, on Kuhn's: the guard shift, the taunt,
     the steps, breaking a fall and getting out of a throw."""
@@ -502,6 +505,20 @@ def convert_script(data, fv2, number, reach, dropped):
             if data[o] in S_END:
                 break
             o += S_SIZE[data[o]]
+    # What is read only once a throw has begun: after "then" (13) on a throw, and not from his commands themselves
+    def reached(starts, then):
+        out, todo = set(), list(starts)
+        while todo:
+            o = todo.pop()
+            while o not in out:
+                out.add(o)
+                todo += [w(o + j) for j in S_JUMP.get(data[o], ()) if then or data[o] != 13]
+                if data[o] in S_END:
+                    break
+                o += S_SIZE[data[o]]
+        return out
+    after_throw = [w(o + 4) for o in seen if data[o] == 13 and data[o + 8] in (5, 50) and w(o + 12) >> 16 == 0x1000]
+    chained = reached(after_throw, True) - reached(ours.values(), False)
     throws = set()
     table, to = {0: 0x08, 1: 0x04}, lambda o: "%x" % o
     for o in sorted(seen):
@@ -555,6 +572,11 @@ def convert_script(data, fv2, number, reach, dropped):
             move = number(n) if action != WALL_JUMP and n != 345 else 0
             if action == 0x1000 and throw & {8, 0x10}:
                 s.op(0x02, 0, 0, 0xC80 << 16 | move)
+            elif action == 0x1000 and o in chained:
+                # the next of a string of throws, on one held already: FV2's reach would find no one to take, so it
+                # starts as it is
+                CHAINED.append(n)
+                s.op(0x02, 0, 0, 0xC00 << 16 | move)
             elif action in (0x1000, 0x2B00):
                 wall = action == 0x2B00 or 0x200 in throw
                 s.op(0x68, 0, 0, REACH_ACTION << 16 | reach, (0x1E01 if action == 0x2B00 else 0xC00) << 16 | move,
