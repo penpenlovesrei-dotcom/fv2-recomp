@@ -141,6 +141,30 @@ backwards, getting up from face down, breaking a fall, reaching for a throw, and
 command of his leads to it; it is in the file and nothing calls it. Motions 135, 586 and 587 have no place in this
 game's list and are left out.
 
+Of the 84 moves his commands name, 82 come out of the game's own routine when the right keys are played to it. Twelve want
+more than a key, or keys the batteries don't play:
+
+| move | how |
+|---|---|
+| 293, 294 | a high jump, up held some 16 frames, then D+K or K |
+| 476 | DF+P from a crouch (down held first) |
+| 155 | his back to the wall, DB+K |
+| 705, 540 | P, K, then D+K; or P, K, K, K: each within a few frames of the last |
+| 627, 628 | F+K+G, then D, DF, F and K; then B, DB, D, DF, F and K; then a whole circle from F and K. The disc reads the stick backwards from the press, so the newest of its steps comes first in its list |
+| 575 | guard held, up, down, then K: in this game the stick up is a jump at once, but not while guarding |
+| 337 | the same, the guard let go a frame before P+G, close to the other: a throw |
+| 754 | B+K at the same time as the other's shoulder blow (B+P for most of this game's fighters), then B+K again while the two are locked |
+| 78 | both in a high jump, close, B+P+K+G: a throw in the air |
+
+The last two don't come out:
+
+- 462, a punch in a short jump (Saturn's fourth place), lands at its frame 32. This game starts a blow in the air only if
+  the fighter has that many frames of flight left, and a short jump here has 23. Whether the disc's short jump is longer
+  isn't known.
+- 101, a punch in a high jump with up held, asks for Saturn's mark `0x1000` (here `if_noted 23`, bit `0x100`). This game
+  sets that bit when a move that leaps of its own takes off from the ground (298 started on the ground), never during a
+  plain jump; what sets Saturn's isn't known.
+
 
 ## The rules it keeps
 
