@@ -1399,8 +1399,9 @@ sans le bloc, et `fs_*_sh` avec (`-D FS_SHADOWS`). `r3d_gpu.cpp` dessine avec le
 ombres sont allumées pour l'image (`shadow_on` > 0), avec les premiers sinon. Hors de l'ombre, `r3d.hlsl`
 refait aussi le calcul d'avant mot pour mot.
 
-Les shaders sont faits avec DXC 1.9.2609 et SPIRV-Cross (celui de RenderDoc). Le SPIR-V des shaders inchangés
-en sort identique à celui du patch. Le MSL (Mac) est resté celui d'avant les ombres, comme le patch l'avait
+Les shaders sont faits avec DXC 1.9.2609 et SPIRV-Cross (celui de RenderDoc). Le patch l'avait été avec DXC
+1.10.2611, absent de cette machine : avec 1.9, son SPIR-V ressort identique, octet pour octet, mais pas son DXIL
+(Direct3D 12) pour les shaders des ombres. Le MSL (Mac) est resté celui d'avant les ombres, comme le patch l'avait
 laissé, et les quatre `fs_*_sh` y sont des bouchons : sur Mac les ombres restent coupées.
 
 ### Ce qui a été vérifié, sans fenêtre
