@@ -182,6 +182,10 @@ All of it on Fighting Vipers 2 only; Virtua Fighter 3 plays as upstream has it.
   themselves; the floor's texture stays readable in them. On the GPU's 3D only (checked on Vulkan; built for
   Direct3D 12 but not checked there yet; off on Macs). Off, the picture is the one from before to the pixel:
   [docs/fv2-ombres.md](docs/fv2-ombres.md).
+- **The title screen of 1998.06.05**, the red one the Dreamcast disc carries and never draws, "SPECIAL VERSION":
+  over the arcade's title on the 5th of June, or after Down, Up, Right, Punch, Left on the title screen (again:
+  Sega's back). It needs the picture in `assets/fv2/special_version.png`, made from your own disc and not in this
+  repository: [docs/fv2-special-version.md](docs/fv2-special-version.md).
 
 ## Documents
 
