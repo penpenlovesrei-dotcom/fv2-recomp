@@ -40,9 +40,10 @@ to 120 pictures a second and the 3D on the GPU.</b></p>
 > still runs Virtua Fighter 3 (`--game vf3`) -- for that game, go upstream, which is where its releases and its
 > support are.
 
-This branch, `fv2-yakuza-stable35`, is the fork's stable line: the latest package, `fv2-stable-3.5`, is tagged on it,
-and what came after (the Dreamcast's training stage and ending, Pepsiman and Kumachan, the enhanced shadows) is in its
-source only for now, until the next package.
+This branch, `fv2-yakuza-stable36`, is the fork's stable line: the latest package, `fv2-stable-3.5`, is tagged on it,
+and what came after (the Dreamcast's training stage and ending, Pepsiman and Kumachan, the enhanced shadows, the
+title screen of 1998.06.05, Benchmark, the texture dumps and packs) is in its source only for now, until the next
+package.
 
 ## About
 
