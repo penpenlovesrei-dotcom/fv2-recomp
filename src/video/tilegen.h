@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include "tilehd.h"
 
 namespace m3 { class Model3; }
 
@@ -86,7 +87,36 @@ public:
 	// the 3D (RGBA, alpha ignored) between the layers, into out (RGBA); out may be the 3D's own buffer
 	void compose(const uint32_t *pic3d, uint32_t *out) const;
 
+	// ---- HD 2D (tilehd.h, docs/fv2-hd-2d.md) ----
+	// The tile plane drawn at `scale` times its native size each way, with the pack's images in the place of
+	// the tiles and whole layers it holds. Nothing of this is on unless the player asks for it: with scale 1
+	// and no pack, hd() is false, the HD surfaces are never allocated and line() writes what it always wrote.
+	// The native surfaces go on being drawn as before whatever is on: everything that MEASURES the layers (the
+	// scroll, the stage test, the sides, the backdrop's map) reads those. A dump may be given on its own: it
+	// reads what is drawn and writes no surface. Before the first line() only: a worker may be drawing after.
+	void hd_set(int scale, TilePack *pack, TileDump *dump);
+	bool hd() const { return hd_on; }
+	bool hd_probing() const { return hd_probe; }   // (hd(), or a dump)
+	int hd_scale() const { return hd_s; }
+	// The frame's first line, before line(0): which layers the pack holds whole, and the dump's look at the
+	// layouts. Apart from line() because it hashes the name tables, and the lines may be drawn by a worker a
+	// moment behind the game (tile_worker.h): hashed there, a table the game was already rewriting would match
+	// nothing and the art would blink. The caller sees to it that no line is still being drawn.
+	void hd_begin(const m3::Model3 &board);
+	// the HD surfaces as aligned() gives the native ones, W * scale by H * scale; empty while hd() is false
+	void aligned_hd(std::vector<uint32_t> &below_out, std::vector<uint32_t> &above_out) const;
+	long hd_drawn = 0;   // (the log: texels drawn out of the pack's images, ever)
+
 private:
+	bool hd_on = false;       // (a scale above 1, or a pack with something in it: the HD surfaces are drawn)
+	bool hd_probe = false;    // (hd_on, or a dump: the extra call in line()'s tile loop is made at all)
+	int hd_s = 1;
+	TilePack *hd_pack = nullptr;
+	TileDump *hd_dump = nullptr;
+	std::vector<uint32_t> below_hd, above_hd;
+	const HDImage *hd_layer[4] = {};   // (this frame: the pack's image for a layer whose name table it knows)
+	std::map<std::pair<int, uint64_t>, bool> hd_said;   // (the layers' images said in the log, once each)
+
 	const uint32_t *regs_now = nullptr;   // (line's line_regs while it draws)
 	const uint32_t *regs_of(const m3::Model3 &board) const;
 	// a layer's panorama: its rows as runs of patterns (first, length), learned where the map shows one wrap
@@ -165,5 +195,15 @@ private:
 	void add_row(int layer, int b, int len);
 
 };
+
+// HD 2D: compose() at the HD size, for the hosts' shots. b and a are what aligned_hd() gave, pic3d the 3D at the
+// hardware's own W x H with alpha 0 where it drew nothing (repeated scale by scale, as the renderer enlarges it).
+void compose_hd(int scale, const std::vector<uint32_t> &b, const std::vector<uint32_t> &a,
+	const uint32_t *pic3d, uint32_t *out);
+// What the port itself draws over the native layer (Kuhn's and B.M.'s names, the energy bar's plates, a netplay
+// match's names), carried to the HD one: every pixel of `after` that isn't `before`'s, as a block. They are drawn
+// after the tiles, into the native layer, and with the HD one shown in its place they would not be seen at all.
+void overlay_hd(int scale, const std::vector<uint32_t> &before, const std::vector<uint32_t> &after,
+	std::vector<uint32_t> &above_hd);
 
 } // namespace video

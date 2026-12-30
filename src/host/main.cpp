@@ -7,6 +7,14 @@
 //       [--scale N] [--aspect fit|4:3|16:10|16:9|21:9] [--show-boot] [--interp] [--roms <folder>]
 //       [--host [--port N] | --join ADDRESS[:PORT]]   (online by address: a LAN or a VPN, as Online > Play by address)
 //       [--game vf3|tb]   (this run's version, Revision D or Team Battle: Game > Version's choice kept as it was)
+//       [--hd-3d | --no-hd-3d] [--hd-3d-pack <folder>] [--hd-3d-dump [<folder>]]
+//       [--tile-scale N] [--tile-pack <folder> | --no-tile-pack] [--tile-dump <folder>]
+//
+// The last two lines are Fighting Vipers 2's alone, and do nothing on another game. --hd-3d draws a texture pack
+// over the 3D's textures: PNGs of any size, each named by the hash of the texture it stands in for, which is the
+// name --hd-3d-dump writes (docs/fv2-hd-3d.md). --tile-scale and --tile-pack do the same for the 2D's tiles and
+// whole layers, --tile-dump writing them out (docs/fv2-hd-2d.md). hd_3d, tile_scale and tile_pack are kept in
+// settings.ini; without any of them every picture is the one it was.
 //
 // --volume, --music and --effects (0-100) as the menu's Sound page: the overall volume, and the music's and the
 // effects' and voices' within it.
@@ -192,6 +200,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <tuple>
 #include <atomic>
 #include <ctime>
 #include <deque>
@@ -720,6 +729,12 @@ struct settings
 	bool timings = false;    // F9: the timings in the title bar
 	bool smooth_bg = true;   // the 2D backgrounds (the layers below the 3D) scaled smoothly, not as blocks
 	bool enhanced_shadows = false;   // Fighting Vipers 2: the fighters' real shadows, drawn by the GPU (docs/fv2-ombres.md)
+	// Fighting Vipers 2's texture packs, off unless asked for on the command line (one game's: written to
+	// settings.ini only then). hd_3d: Textures3D/<game> in the data folder over the 3D's textures (tex3d_hd.h).
+	// tile_scale, tile_pack: the 2D drawn that many times its size, with that folder's images (tilehd.h)
+	bool hd_3d = false;
+	int tile_scale = 1;
+	std::string tile_pack;
 	bool sharp_textures = true;   // the 3D's textures' mipmap levels for the picture's size (false: the arcade's, video::Raster::arcade_lod)
 	int filter = 0;          // the screen filter: 0 off, 1 scanlines, 2 CRT
 	OnlineSettings online;   // the Online page's
@@ -809,6 +824,9 @@ struct settings
 		flag("background_filter", smooth_bg);   // (VF1's and VF2's name)
 		flag("sharp_textures", sharp_textures);
 		flag("enhanced_shadows", enhanced_shadows);
+		flag("hd_3d", hd_3d);
+		num("tile_scale", tile_scale, 1, 8);
+		if (auto it = kv.find("tile_pack"); it != kv.end()) tile_pack = it->second;
 		// (quad_rendering, Display > Quad rendering's (issue #39) up to v0.1.18-alpha: not read. The quads are always drawn
 		// as quads now, video::Raster::quad_rendering, an Off saved then too; the key isn't written again)
 		num("screen_filter", filter, 0, 2);
@@ -913,6 +931,9 @@ struct settings
 		fprintf(f, "crt_colours = %d\nbrightness = %d\ngamma = %d\nsharp_textures = %d\nenhanced_shadows = %d\n", crt_colours, brightness, gamma, int(sharp_textures), int(enhanced_shadows));
 		fprintf(f, "hud = %d\nvsync = %d\nframe_limit = %d\n", int(hud), int(vsync), frame_limit);
 		if (graphics) fprintf(f, "graphics = %d\n", graphics);
+		if (hd_3d) fprintf(f, "hd_3d = 1\n");
+		if (tile_scale > 1) fprintf(f, "tile_scale = %d\n", tile_scale);
+		if (!tile_pack.empty()) fprintf(f, "tile_pack = %s\n", tile_pack.c_str());
 		fprintf(f, "window_scale = %d\n", window_scale);
 		if (window_w > 0) fprintf(f, "window_w = %d\nwindow_h = %d\nwindow_x = %d\nwindow_y = %d\nwindow_maximised = %d\n", window_w, window_h, window_x, window_y, int(window_max));
 		fprintf(f, "screen_filter = %d\nantialiasing = %d\nmusic_volume = %d\neffects_volume = %d\narcade_coins = %d\nframe_timings = %d\n", filter, aa, music, effects, arcade_coin, int(timings));
@@ -1271,6 +1292,12 @@ struct Game
 	bool have_prev = false;
 	std::vector<uint32_t> below = std::vector<uint32_t>(video::W * video::H), above = std::vector<uint32_t>(video::W * video::H);
 	std::vector<uint32_t> below_wide = std::vector<uint32_t>(video::WW * video::HT);   // (widescreen's, and the sky past the screen's top and bottom: tilegen.h)
+	// HD 2D (tilehd.h): the two layers at the HD size, empty unless tiles.hd(); above_plain, the native one before
+	// the port drew its names over it, so that publish() can carry them to the HD one; hd_fresh, not published yet
+	std::vector<uint32_t> below_hd, above_hd, above_plain;
+	bool hd_fresh = false;
+	video::TilePack tile_pack;
+	video::TileDump tile_dump;
 	bool full_3d = false;
 	bool no_stage_screen = false;   // (the newest frame's: the character select's or the ranking's, never a stage)
 	bool fight_screen = false;      // (the newest frame's: a fight, mode 7: Display > HUD Off hides the 2D over it)
@@ -1344,6 +1371,7 @@ struct Game
 		sound.madrs_mirror = board.set == "vf3" || board.set == "vf3tb";
 		board.on_line = [this](unsigned y) {
 			if (!tiles_on) return;
+			if (y == 0 && tiles.hd_probing()) { tile_worker.finish(); tiles.hd_begin(this->board); }   // (on the game's own thread: tilegen.h)
 			tile_worker.line(y);
 		};
 		return true;
@@ -1785,6 +1813,7 @@ struct Game
 		// the 2D layers put together on the tile worker (its last lines first) while the 3D's scene is built here
 		tile_worker.then([this] {
 			tiles.aligned(below, above);
+			if (tiles.hd()) { above_plain = above; tiles.aligned_hd(below_hd, above_hd); hd_fresh = true; }
 			const int in = hud_in;   // (a side the CPU has: the game's own name there)
 			const std::string shown[2] = { in & 1 ? hud_names[0] : std::string(), in & 2 ? hud_names[1] : std::string() };
 			if (!shown[0].empty() || !shown[1].empty()) {   // (a netplay match's)
@@ -1869,6 +1898,7 @@ struct Game
 		float bg_dx = 0, bg_dy = 0;
 		std::vector<uint32_t> below = std::vector<uint32_t>(video::W * video::H), above = std::vector<uint32_t>(video::W * video::H);
 		std::vector<uint32_t> below_wide = std::vector<uint32_t>(video::WW * video::HT);
+		std::vector<uint32_t> below_hd, above_hd;   // (HD 2D: empty unless tiles.hd())
 		int hud_flag_at[2][2] = { { -1, -1 }, { -1, -1 } };
 		video::DuralWide dural_wide;
 		int custom_ending = 0;   // (the custom or the added fighter's last picture, over all of it: 0 to 255)
@@ -2147,6 +2177,12 @@ struct Game
 		// And the title screen of 1998.06.05, on its day or by its code (special_tick). Drawn in the picture and
 		// nowhere else, so Sega's own is never gone (fv2_special_title.h).
 		if (special_title.load()) video::fv2_special_title(board, above, special_art);
+		if (hd_fresh) {   // (HD 2D: those names over the HD layer too, which is the one shown)
+			video::overlay_hd(tiles.hd_scale(), above_plain, above, above_hd);
+			std::swap(view.below_hd, below_hd);
+			std::swap(view.above_hd, above_hd);
+			hd_fresh = false;
+		}
 		view.newest ^= 1;
 		view.scene[view.newest] = scene[newest];
 		view.have_prev = have_prev;
@@ -2253,6 +2289,10 @@ int main(int argc, char **argv)
 	// --game vf3|tb (issue #27): this run's version, whatever Game > Version remembers (not saved: the next start
 	// without it plays the remembered one)
 	std::string arg_game;
+	// Fighting Vipers 2's texture packs and dumps (--help; docs/fv2-hd-3d.md, docs/fv2-hd-2d.md)
+	int arg_hd_3d = -1, arg_tile_scale = 0;
+	std::string arg_hd_pack, arg_hd_dump, arg_tile_pack, arg_tile_dump;
+	bool arg_hd_dump_on = false, arg_no_tile_pack = false;
 	std::string arg_link;   // (a link from the Online page on the web: vf3recomp://vf3/join/CODE, links.h)
 	for (int i = 1; i < argc; i++) {
 		const std::string a = argv[i];
@@ -2261,7 +2301,21 @@ int main(int argc, char **argv)
 			       "           [--scale N] [--aspect fit|4:3|16:10|16:9|21:9] [--show-boot] [--interp] [--roms <folder>]\n"
 			       "           [--host [--port N] | --join ADDRESS[:PORT]] [--game vf3|tb]\n"
 			       "           [--custom-fighter | --no-custom-fighter] [--kumachan | --no-kumachan]   (Fighting Vipers 2, Revision A: docs/fv2-custom-fighter.md, docs/fv2-kumachan.md)\n"
-			       "  --game vf3|tb   play Revision D (vf3) or Team Battle (tb) this time, whatever Game > Version remembers\n");
+			       "  --game vf3|tb   play Revision D (vf3) or Team Battle (tb) this time, whatever Game > Version remembers\n"
+			       "\n"
+			       "Fighting Vipers 2 only (--game fvipers2); on any other game these do nothing:\n"
+			       "  --hd-3d                  draw the 3D texture pack in Textures3D/<game> of the data folder over the game's own\n"
+			       "                           textures; kept in settings.ini\n"
+			       "  --no-hd-3d               off again; kept too\n"
+			       "  --hd-3d-pack <folder>    --hd-3d with the pack in that folder (the folder is for this run: only hd_3d is kept)\n"
+			       "  --hd-3d-dump [<folder>]  write every 3D texture as it is drawn, once each, as <hash>_<W>x<H>_f<format>.png, the\n"
+			       "                           name a pack's image must have (default: Textures3D-dump/<game> of the data folder)\n"
+			       "  --tile-scale N           draw the 2D at N times its size (1-8; 1, the default, is the arcade's); kept\n"
+			       "  --tile-pack <folder>     draw that folder's tiles/ and layers/ in place of the 2D's; its images must be at the\n"
+			       "                           size --tile-scale asks for; kept\n"
+			       "  --no-tile-pack           no 2D pack any more; kept too\n"
+			       "  --tile-dump <folder>     write every 2D tile and layer as it is drawn, once each, named as a pack's must be\n"
+			       "  A pack or a dump is made of the game's own pictures: keep it to yourself. docs/fv2-hd-3d.md, docs/fv2-hd-2d.md\n");
 			return 0;
 		}
 		else if (a == "--arcade") arg_arcade = true;
@@ -2285,6 +2339,19 @@ int main(int argc, char **argv)
 		else if (a == "--no-custom-fighter") arg_custom_fighter = 0;
 		else if (a == "--kumachan") arg_kumachan = 1;
 		else if (a == "--no-kumachan") arg_kumachan = 0;
+		else if (a == "--hd-3d") arg_hd_3d = 1;
+		else if (a == "--no-hd-3d") arg_hd_3d = 0;
+		else if (a == "--hd-3d-pack" && i + 1 < argc) { arg_hd_pack = argv[++i]; arg_hd_3d = 1; }
+		else if (a == "--hd-3d-dump") {
+			arg_hd_dump_on = true;
+			// (its folder may be left out: what follows is one unless it is an option, a link or the game's own zip)
+			std::error_code ec;
+			if (i + 1 < argc && argv[i + 1][0] != '-' && !links::is_link(argv[i + 1]) && !std::filesystem::is_regular_file(argv[i + 1], ec)) arg_hd_dump = argv[++i];
+		}
+		else if (a == "--tile-scale" && i + 1 < argc) arg_tile_scale = std::clamp(atoi(argv[++i]), 1, 8);
+		else if (a == "--tile-pack" && i + 1 < argc) arg_tile_pack = argv[++i];
+		else if (a == "--no-tile-pack") arg_no_tile_pack = true;
+		else if (a == "--tile-dump" && i + 1 < argc) arg_tile_dump = argv[++i];
 		else if (a == "--host") arg_host = true;
 		else if (a == "--join" && i + 1 < argc) arg_join = argv[++i];
 		else if (a.rfind("--join=", 0) == 0) arg_join = a.substr(7);
@@ -2428,6 +2495,14 @@ int main(int argc, char **argv)
 	if (arg_effects >= 0) cfg.effects = arg_effects;
 	if (arg_custom_fighter >= 0 && cfg.custom_fighter != bool(arg_custom_fighter)) { cfg.custom_fighter = arg_custom_fighter; cfg_dirty = true; }   // (remembered)
 	if (arg_kumachan >= 0 && cfg.kumachan != bool(arg_kumachan)) { cfg.kumachan = arg_kumachan; cfg_dirty = true; }   // (likewise)
+	{
+		const auto was = std::make_tuple(cfg.hd_3d, cfg.tile_scale, cfg.tile_pack);
+		if (arg_hd_3d >= 0) cfg.hd_3d = arg_hd_3d;
+		if (arg_tile_scale) cfg.tile_scale = arg_tile_scale;
+		if (arg_no_tile_pack) cfg.tile_pack.clear();
+		else if (!arg_tile_pack.empty()) cfg.tile_pack = player_folder(arg_tile_pack);   // (whole: the next start may be from another folder)
+		if (was != std::make_tuple(cfg.hd_3d, cfg.tile_scale, cfg.tile_pack)) cfg_dirty = true;   // (kept, the menu opened or not)
+	}
 	g_pc_mode = !cfg.arcade;
 	int aspect_i = cfg.aspect;
 
@@ -2676,8 +2751,16 @@ int main(int argc, char **argv)
 				if (pack.empty() && std::filesystem::is_directory(root + name, ec)) pack = root + name;
 		if (pack.empty()) pack = data + "/texture_replacement";   // (none anywhere: the log names where it looked first)
 		for (const char *skin : Game::KUHN_SKIN) video::hd3d().want_variant(skin);
+		// The player's own pack, when asked for (--hd-3d, --hd-3d-pack), in the same call as Kuhn's two sets: they
+		// share the pages, and a load starts those again. His sets go over it, being switched on by his wheel.
+		// Not asked for: no folder, and this reads exactly what it always read.
+		std::string own;
+		if (cfg.hd_3d) own = arg_hd_pack.empty() ? data + "/Textures3D/" + board.set : player_folder(arg_hd_pack);
 		std::string report;
-		if (!video::hd3d().load(pack, report, false))
+		const bool any = video::hd3d().load(pack, report, false, own);
+		if (!own.empty() && !video::hd3d().stats().in_root)
+			fprintf(stderr, "3D texture pack: nothing read from %s: the game's own textures are drawn\n", own.c_str());
+		if (!any)
 			fprintf(stderr, "Kuhn's colours: nothing read from %s: his own two are all he has\n", pack.c_str());
 		else
 			fprintf(stderr, "%s\n", report.c_str());
@@ -2689,6 +2772,28 @@ int main(int argc, char **argv)
 			video::hd3d().allow_flat_textures(true);
 			fprintf(stderr, "Kuhn's colours: the flat textures are accepted, his armour being one\n");
 		}
+		if (arg_hd_dump_on) {
+			const std::string into = arg_hd_dump.empty() ? data + "/Textures3D-dump/" + board.set : player_folder(arg_hd_dump);
+			std::string why;
+			if (!video::hd3d().dump_to(into, why)) fprintf(stderr, "3D texture dump: %s\n", why.c_str());
+			else fprintf(stderr, "3D texture dump: every texture drawn, into %s\n", into.c_str());
+		}
+		// The 2D (docs/fv2-hd-2d.md). The pack is read once the scale is known, every image in it having to be at
+		// that scale. A scale of 1, no pack and no dump: nothing is set and the tiles are drawn as they always were.
+		if (!arg_tile_dump.empty()) {
+			const std::string into = player_folder(arg_tile_dump);
+			std::string why;
+			if (!game.tile_dump.open(into, why)) fprintf(stderr, "tile dump: can't write in %s (%s)\n", into.c_str(), why.c_str());
+			else fprintf(stderr, "tile dump: every tile and layer drawn, into %s\n", into.c_str());
+		}
+		if (!cfg.tile_pack.empty()) {
+			std::string said;
+			game.tile_pack.load(player_folder(cfg.tile_pack, data), cfg.tile_scale, said);
+			fprintf(stderr, "%s\n", said.c_str());
+		}
+		game.tiles.hd_set(cfg.tile_scale, &game.tile_pack, &game.tile_dump);
+		if (game.tiles.hd())
+			fprintf(stderr, "HD 2D: the tiles drawn at %d x %d, %d times the arcade's\n", video::W * game.tiles.hd_scale(), video::H * game.tiles.hd_scale(), game.tiles.hd_scale());
 		video::kuhn_name_load(pack, game.kuhn_art);
 		// B.M.'s name, two pictures beside the program rather than in the pack: his is not a texture of the
 		// board at all, it is the name Sega never drew, so there is nothing to replace and nothing to hash.
@@ -2702,7 +2807,8 @@ int main(int argc, char **argv)
 		toonz_dir = find_assets() + "/fv2/portraits";
 		sega_portraits = fv2::save_portrait_sheets(board.set, board.vrom);
 		if (cfg.toonz) fv2::replace_portraits_and_report(board.set, board.vrom, toonz_dir, stderr);
-	}
+	} else if (arg_hd_3d == 1 || arg_hd_dump_on || arg_tile_scale > 1 || !arg_tile_pack.empty() || !arg_tile_dump.empty())
+		fprintf(stderr, "the texture packs and dumps are Fighting Vipers 2's: nothing of them on %s\n", board.profile->title);
 	// Fighting Vipers 2's SURVIVAL and RANDOM (fv2_modes.h): what the two rows of the main page ask for,
 	// and the machine that writes the game's own bytes once a game is running and puts them back at the end.
 	Fv2Modes fv2_modes;
@@ -3367,8 +3473,11 @@ int main(int argc, char **argv)
 	struct { uint64_t t0 = 0; int pictures = 0, frames = 0; double draw_ms = 0, emu_ms = 0, upload_ms = 0, gpu_ms = 0, stopped_s = 0; int slow[4] = {}; double slow_work_ms = 0, prep_ms = 0, g3_wall_ms = 0, interp_ms = 0; } pace;   // (slow: passes over 1.5 refreshes, by what they ran: nothing but a picture, a frame's first half, its second, a whole frame)
 	uint64_t between_n = 0, cut_n = 0;   // smooth motion's pictures between frames, and those shown as the frame (a cut)
 	int tex_w = 0, tex_h = 0;
+	// HD 2D: the two 2D textures are that many times the layers' size (1: as ever), and what is drawn out of them is
+	// asked for in their own pixels
+	const int tile_s = game.tiles.hd() ? game.tiles.hd_scale() : 1;
 	auto make_2d = [&](SDL_Texture *&t, int w, int h = video::H) {
-		t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+		t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w * tile_s, h * tile_s);
 		SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
 		SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
 	};
@@ -3387,6 +3496,26 @@ int main(int argc, char **argv)
 	auto send_2d = [&](SDL_Texture *t, const std::vector<uint32_t> &src, int w, int h = video::H) {
 		send(t, [&](uint8_t *p, size_t pitch) {
 			for (int y = 0; y < h; y++) memcpy(p + size_t(y) * pitch, src.data() + size_t(y) * w, size_t(w) * 4);
+		});
+	};
+	auto hd_part = [&](const SDL_FRect &r) { const float s = float(tile_s); return SDL_FRect{ r.x * s, r.y * s, r.w * s, r.h * s }; };
+	// HD 2D: a layer (w x h) enlarged as blocks into its texture, with the HD one's top left mw x mh pixels (of the
+	// layer's) at x0, y0 in it. What the port makes around the screen itself -- widescreen's sides, the sky past its
+	// top and bottom -- has no HD art of its own and stays on the hardware's grid.
+	auto send_2d_hd = [&](SDL_Texture *t, const std::vector<uint32_t> &src, int w, int h, const std::vector<uint32_t> &hd, int x0, int y0, int mw, int mh) {
+		const size_t S = size_t(tile_s), rw = size_t(w) * S;
+		const bool have = hd.size() == size_t(video::W) * video::H * S * S;   // (not before the game's first frame)
+		std::vector<uint32_t> row(rw);
+		send(t, [&](uint8_t *p, size_t pitch) {
+			for (int y = 0; y < h; y++) {
+				const uint32_t *from = src.data() + size_t(y) * w;
+				for (int x = 0; x < w; x++) std::fill_n(&row[size_t(x) * S], S, from[x]);
+				const bool in = have && y >= y0 && y < y0 + mh;
+				for (size_t j = 0; j < S; j++) {
+					if (in) memcpy(&row[size_t(x0) * S], &hd[(size_t(y - y0) * S + j) * video::W * S], size_t(mw) * S * 4);
+					memcpy(p + (size_t(y) * S + j) * pitch, row.data(), rw * 4);
+				}
+			}
 		});
 	};
 	// the 3D's size: 384 lines a scale, as wide as the picture's shape
@@ -3569,6 +3698,7 @@ int main(int argc, char **argv)
 		const bool hidden_3d = [&] {
 			if (game.view.above.empty() || fc_drawn) return false;   // (the free camera's: the 2D over it hidden)
 			for (const uint32_t px : game.view.above) if ((px >> 24) != 0xFF) return false;
+			for (const uint32_t px : game.view.above_hd) if ((px >> 24) != 0xFF) return false;   // (a pack's image may have holes the game's has not)
 			return true;
 		}();
 		if (hidden_3d) {
@@ -3868,7 +3998,9 @@ int main(int argc, char **argv)
 			// side's first, what the sides make of a screen that isn't a stage (Team Battle's select: a black notch
 			// and a pink bar at the sea panel's right edge)
 			if (stage) {
-				send_2d(tex_below, game.view.below_wide, video::WW, video::HT);
+				// (HD 2D: all of the screen but the last 2 lines and columns, which are the sides' and the sky's here)
+				if (game.tiles.hd()) send_2d_hd(tex_below, game.view.below_wide, video::WW, video::HT, game.view.below_hd, video::EXT, video::EY, video::W - 2, video::H - 2);
+				else send_2d(tex_below, game.view.below_wide, video::WW, video::HT);
 				// (the sky's colour, the free camera's past the layer: the screen's top line's opaque pixels, averaged)
 				const uint32_t *row = &game.view.below_wide[size_t(video::EY) * video::WW];
 				uint64_t sum[3] = {}, n = 0;
@@ -3891,9 +4023,11 @@ int main(int argc, char **argv)
 					std::copy(row(i), row(i) + video::WW, row(-1 - i));
 					std::copy(row(video::H - 1 - i), row(video::H - 1 - i) + video::WW, row(video::H + i));
 				}
-				send_2d(tex_below, narrow, video::WW, video::HT);
+				if (game.tiles.hd()) send_2d_hd(tex_below, narrow, video::WW, video::HT, game.view.below_hd, video::EXT, video::EY, video::W, video::H);
+				else send_2d(tex_below, narrow, video::WW, video::HT);
 			}
-			send_2d(tex_above, game.view.above, video::W);
+			if (game.tiles.hd()) send_2d_hd(tex_above, game.view.above, video::W, video::H, game.view.above_hd, 0, 0, video::W, video::H);
+			else send_2d(tex_above, game.view.above, video::W);
 			pace.upload_ms += double(SDL_GetTicksNS() - tu) / 1e6;
 		}
 	};
@@ -4006,7 +4140,7 @@ int main(int argc, char **argv)
 		// one piece: [p0, p1) of the layer (within it) drawn to the picture's [d0, d1), flipped where mirrored
 		auto piece = [&](float p0, float p1, float q0, float q1, float d0, float d1, float e0, float e1, bool fx, bool fy) {
 			if (p1 - p0 < 0.01f || q1 - q0 < 0.01f) return;
-			const SDL_FRect src = { p0, q0, p1 - p0, q1 - q0 };
+			const SDL_FRect src = hd_part({ p0, q0, p1 - p0, q1 - q0 });
 			const SDL_FRect dst = { mid.x + d0 * k, mid.y + e0 * k, (d1 - d0) * k, (e1 - e0) * k };
 			if (!fx && !fy) SDL_RenderTexture(ren, tex_below, &src, &dst);
 			else if (fx && fy) SDL_RenderTextureRotated(ren, tex_below, &src, &dst, 180.0, nullptr, SDL_FLIP_NONE);
@@ -4252,7 +4386,7 @@ int main(int argc, char **argv)
 			const float dl = mid.x - all.x, dr = (all.x + all.w) - (mid.x + mid.w);
 			auto slice = [&](int x0, int x1, int y0, int y1, float dx) {
 				if (x1 <= x0 || y1 <= y0) return;
-				const SDL_FRect src = { float(x0), float(y0), float(x1 - x0), float(y1 - y0) };
+				const SDL_FRect src = hd_part({ float(x0), float(y0), float(x1 - x0), float(y1 - y0) });
 				const SDL_FRect dst = { mid.x + x0 * ks + dx, mid.y + y0 * ks, (x1 - x0) * ks, (y1 - y0) * ks };
 				SDL_RenderTexture(ren, tex_above, &src, &dst);
 			};
@@ -4262,7 +4396,7 @@ int main(int argc, char **argv)
 			// everything but the announcement itself.
 			auto band_wide = [&](int y0, int y1) {
 				const float k2 = all.w / float(video::W);   // the window's own pixels to the layer's
-				const SDL_FRect src = { 0, float(y0), float(video::W), float(y1 - y0) };
+				const SDL_FRect src = hd_part({ 0, float(y0), float(video::W), float(y1 - y0) });
 				const float h2 = float(y1 - y0) * k2;
 				const float cy = mid.y + float(y0 + y1) * 0.5f * ks;
 				const SDL_FRect dst = { all.x, cy - h2 * 0.5f, all.w, h2 };
@@ -4357,6 +4491,15 @@ int main(int argc, char **argv)
 		std::vector<uint32_t> pic(video::W * video::H);
 		for (int i = 0; i < video::W * video::H; i++) pic[i] = (game.below[i] >> 24) ? game.below[i] : 0xFF000000u;
 		one.compose(pic.data(), pic.data());
+		if (const int S = tile_s; game.tiles.hd() && game.view.above_hd.size() == pic.size() * S * S) {
+			// (HD 2D: the HD layers with the 3D between them where it drew anything, repeated: as vf3run's shots)
+			for (int i = 0; i < video::W * video::H; i++)
+				if (!(one.base[i].a > 0 || one.t1[i].a > 0 || one.t2[i].a > 0)) pic[i] = 0;
+			std::vector<uint32_t> big(game.view.above_hd.size());
+			video::compose_hd(S, game.view.below_hd, game.view.above_hd, pic.data(), big.data());
+			write_png(path.c_str(), big.data(), video::W * S, video::H * S);
+			return;
+		}
 		for (int i = 0; i < video::W * video::H; i++) if (game.above[i] >> 24) pic[i] = game.above[i];
 		write_png(path.c_str(), pic.data(), video::W, video::H);
 	};
@@ -7734,6 +7877,10 @@ int main(int argc, char **argv)
 	if (game.emu_thread.joinable()) game.job_wait();   // (a match's step still running)
 	if (flag_atlas) SDL_DestroySurface(flag_atlas);
 	flag_atlas = nullptr;
+	if (game.tile_dump.on()) {   // (its two inventories are written at the end)
+		fprintf(stderr, "tile dump: %zu distinct tiles and %zu layer layouts\n", game.tile_dump.tiles(), game.tile_dump.layouts());
+		game.tile_dump.close();
+	}
 	online.stop();   // (closed in a match: the other side is told at once, not after a silence)
 	Online::flush(1500);   // (and the lobby told: a room closed, a search left)
 	links::stopped(data);

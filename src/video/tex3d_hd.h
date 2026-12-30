@@ -93,7 +93,11 @@ public:
 	// with_root false reads the variant sets below and NOT the pack's own images. That is for a host whose
 	// player asked for one fighter's extra colours and not for a texture pack: the sets are asked for by name,
 	// so what is read is those folders and nothing else.
-	bool load(const std::string &dir, std::string &report, bool with_root = true);
+	//
+	// root: another folder for the pack's own images than the one the variant sets are under, for a host where
+	// the two live apart (--hd-3d-pack beside Kuhn's colours). One call and not two, because the images of both
+	// share the same pages and a load starts them again. Empty: everything is under dir, as it always was.
+	bool load(const std::string &dir, std::string &report, bool with_root = true, const std::string &root = std::string());
 
 	// A VARIANT SET: a subfolder of the pack holding images for the same textures the root holds images for,
 	// drawn only while that set is switched on.
@@ -136,7 +140,7 @@ public:
 	int page_count() const { return int(hd.size() / (size_t(1024) * 2048)); }
 
 	// What the last load() and the run since have come to (for the log and the tests)
-	struct Stats { size_t loaded = 0, rejected = 0, matched = 0, flat_refused = 0, dumped = 0; };
+	struct Stats { size_t loaded = 0, in_root = 0, rejected = 0, matched = 0, flat_refused = 0, dumped = 0; };
 	const Stats &stats() const { return st; }
 
 private:

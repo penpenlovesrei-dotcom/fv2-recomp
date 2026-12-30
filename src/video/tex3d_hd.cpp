@@ -222,7 +222,7 @@ void Tex3dHd::scan(const std::string &dir, int variant, std::vector<Pending> &pe
 	}
 }
 
-bool Tex3dHd::load(const std::string &dir, std::string &report, bool with_root)
+bool Tex3dHd::load(const std::string &dir, std::string &report, bool with_root, const std::string &root)
 {
 	entries.clear();
 	seen.clear();
@@ -231,16 +231,19 @@ bool Tex3dHd::load(const std::string &dir, std::string &report, bool with_root)
 	st = {};
 	for (Variant &v : variants) { v.found = v.on = false; }
 	std::error_code ec;
-	if (!std::filesystem::is_directory(dir, ec)) {
-		report = "no 3D texture pack at " + dir;
+	const bool have_dir = std::filesystem::is_directory(dir, ec);
+	const bool have_root = !root.empty() && std::filesystem::is_directory(root, ec);
+	if (!have_dir && !have_root) {
+		report = "no 3D texture pack at " + (root.empty() ? dir : root);
 		return false;
 	}
 	std::vector<Pending> pending;
-	if (with_root) scan(dir, -1, pending);
+	if (have_root) scan(root, -1, pending);
+	else if (with_root) scan(dir, -1, pending);
 	// Only the sets the host asked for. Everything else under the pack folder -- DUMP, a capture put aside, a
 	// folder of work in progress -- is none of this file's business, and laying it in pages of texture memory
 	// would spend the sixteen there are on images nobody asked to be drawn.
-	for (size_t i = 0; i < variants.size(); i++) {
+	for (size_t i = 0; have_dir && i < variants.size(); i++) {
 		scan(dir + "/" + variants[i].rel, int(i), pending);
 		if (!variants[i].found)
 			fprintf(stderr, "3D texture pack: there is no folder %s: that set is not drawn\n", variants[i].rel.c_str());
@@ -270,12 +273,13 @@ bool Tex3dHd::load(const std::string &dir, std::string &report, bool with_root)
 		here.push_back(e);
 		st.loaded++;
 		if (pd.variant >= 0) in_sets++;
+		else st.in_root++;
 	}
 	const std::string sets = in_sets ? " (" + std::to_string(in_sets) + " of them in variant sets)" : std::string();
 	char line[200];
 	snprintf(line, sizeof(line), "3D texture pack: %zu textures loaded%s, %zu left out, in %d page%s of texture memory, from ",
 	         st.loaded, sets.c_str(), st.rejected, page_count(), page_count() == 1 ? "" : "s");
-	report = line + dir;   // (the folder last: a long path used to run the rest of the line off the end)
+	report = line + (!have_root ? dir : in_sets ? root + " and " + dir : root);   // (the folder last: a long path used to run the rest of the line off the end)
 	return st.loaded > 0;
 }
 

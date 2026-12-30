@@ -188,6 +188,10 @@ All of it on Fighting Vipers 2 only; Virtua Fighter 3 plays as upstream has it.
   repository: [docs/fv2-special-version.md](docs/fv2-special-version.md).
 - **Benchmark** (Display > Benchmark, off unless asked for): a panel at the right of the picture, under the energy
   bars: the pictures a second, and the game's own share of the CPU, the GPU and the memory, in place of Show FPS.
+- **Texture dumps and packs**, from the command line only, off unless asked for: `--hd-3d-dump` and `--tile-dump`
+  write out the game's 3D textures and 2D tiles as it draws them; `--hd-3d` / `--hd-3d-pack` and `--tile-scale` /
+  `--tile-pack` draw a pack of your own over them ([docs/fv2-hd-3d.md](docs/fv2-hd-3d.md),
+  [docs/fv2-hd-2d.md](docs/fv2-hd-2d.md)). What they write is the game's own pictures: keep it to yourself.
 
 ## Documents
 

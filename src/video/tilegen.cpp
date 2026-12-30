@@ -35,6 +35,10 @@ void TileGen::clear()
 	std::fill(below_wide.begin(), below_wide.end(), 0);
 	std::fill(std::begin(scroll.below_columns), std::end(scroll.below_columns), 0);
 	for (LineRegs &l : drawn_regs) l.drawn = false;
+	if (hd_on) {
+		std::fill(below_hd.begin(), below_hd.end(), 0u);
+		std::fill(above_hd.begin(), above_hd.end(), 0u);
+	}
 }
 
 bool TileGen::scrolled(const Scroll &b, const Scroll &n, const std::vector<uint32_t> &bp, const std::vector<uint32_t> &np,
@@ -832,6 +836,71 @@ void TileGen::line(const m3::Model3 &board, unsigned y, const uint32_t *line_reg
 			}
 			return drawn;   // (those not black)
 		};
+		// HD (tilehd.h): the same texels again, into the HD surface, at scale times the size. Three cases:
+		//  - the layer as a whole is the pack's: the image IS the layer, so its own transparency decides and
+		//    the game's tiles do not come back behind it. The source is where this texel sits in the tile map,
+		//    scroll and wrap included, so the layer still scrolls;
+		//  - the tile is the pack's: the hardware's see-through texels stay see-through, and the image's
+		//    pixels are drawn where the hardware would have drawn one;
+		//  - neither: the hardware's own colour in a scale-by-scale block.
+		// The pack's pixels get the pair's colour offsets (registers 0x40/0x44) put back on them: they are
+		// normally in the colours looked up, which HD art goes round, and a fade to black would leave it lit.
+		auto hd_put = [&](const L &l, int layer, int x, uint32_t e, int fy, int fx0, int n) {
+			if (hd_dump) hd_dump->tile(vram, pal, e, l.four);
+			if (!hd_on) return;
+			const int S = hd_s;
+			const size_t W2 = size_t(W) * S;
+			uint32_t *const out = (l.dst == below.data() + size_t(y) * W ? below_hd : above_hd).data() + size_t(y) * S * W2;
+			const HDImage *li = hd_layer[layer];
+			const HDImage *ti = nullptr;
+			bool look = !li && hd_pack && hd_pack->n_tiles();   // (only once a texel is to be drawn: most tiles are empty)
+			// a pack pixel over what is there: the offsets applied, then composited where its alpha is partial (the
+			// hardware has one bit of transparency; an antialiased HD edge must not go back to a staircase). Where
+			// nothing was drawn yet it is left as it is, alpha and all, for the host's own blend over the 3D.
+			const bool no_offs = !(offs[0] | offs[1] | offs[2]);
+			auto blend = [&](uint32_t d, uint32_t s) {
+				const uint32_t a = s >> 24;
+				if (!a) return d;
+				if (a == 255 && no_offs) return s;   // (nearly every pixel of a pack: as below, without the work)
+				uint32_t rgb = 0;
+				for (int ch = 0; ch < 3; ch++) rgb |= uint32_t(std::clamp(int((s >> (8 * ch)) & 255) + offs[ch], 0, 255)) << (8 * ch);
+				if (a == 255) return 0xFF000000u | rgb;
+				if (!(d >> 24)) return a << 24 | rgb;
+				uint32_t o = 0;
+				for (int ch = 0; ch < 3; ch++)
+					o |= ((((rgb >> (8 * ch)) & 255) * a + ((d >> (8 * ch)) & 255) * (255 - a)) / 255) << (8 * ch);
+				return 0xFF000000u | o;
+			};
+			// a run of texels from the pack's image, rows of it at a time
+			auto run = [&](uint32_t *at, const uint32_t *src, size_t sstride, int texels) {
+				hd_drawn += texels;
+				for (int j = 0; j < S; j++, at += W2, src += sstride)
+					for (int u = 0; u < texels * S; u++) at[u] = blend(at[u], src[u]);
+			};
+			if (li) {
+				// (the screen-shaped image is the screen: it neither scrolls nor wraps, by its shape; the map's wraps
+				// between two tiles only, never inside this one)
+				const int mx = li->screen ? x : ((x + l.sx) & 511), my = li->screen ? int(y) : ((int(y) + l.sy) & 511);
+				run(out + size_t(x) * S, li->row(my * S) + size_t(mx) * S, size_t(li->w), n);
+				return;
+			}
+			for (int i = 0; i < n; i++) {
+				const int fx = fx0 + i;
+				uint32_t *const at = out + size_t(x + i) * S;
+				const uint32_t v = texel(e, l.four, fy, fx);
+				if (v & 0x8000) continue;
+				if (look) {
+					ti = hd_pack->tile(tile_hash(vram, e, l.four), tile_palette(e, l.four), l.four);
+					look = false;
+				}
+				if (ti) {
+					run(at, ti->row(fy * S) + size_t(fx) * S, size_t(ti->w), 1);
+					continue;
+				}
+				const uint32_t c = colour_of(v);
+				for (int j = 0; j < S; j++) std::fill_n(at + size_t(j) * W2, S, c);
+			}
+		};
 		// a 32-pixel column at a time (the mask's), a tile's row of texels at a time
 		for (int c0 = 0; c0 < W; c0 += 32) {
 			const int k = (mask >> (15 - c0 / 32)) & 1 ? 0 : 1;
@@ -849,6 +918,7 @@ void TileGen::line(const m3::Model3 &board, unsigned y, const uint32_t *line_reg
 				// the texels of this tile's row from x on (to the tile's end or the column's)
 				const int fx0 = px & 7, n = std::min(8 - fx0, c1 - x);
 				put(l.dst, x, e, l.four, fy, fx0, n);
+				if (hd_probe) hd_put(l, prim + k, x, e, fy, fx0, n);
 				x += n;
 			}
 		}
@@ -1328,7 +1398,12 @@ void TileGen::line(const m3::Model3 &board, unsigned y, const uint32_t *line_reg
 					uint32_t *row_px = below.data() + size_t(y) * W;
 					const int a = side ? std::max(x0, 0) : 0, b = side ? W : std::min(x0 + 8, W);
 					for (int x = a; x < b; x++)
-						if (row_px[x] == was[EXT + x - x0]) row_px[x] = now[EXT + x - x0];
+						if (row_px[x] == was[EXT + x - x0]) {
+							row_px[x] = now[EXT + x - x0];
+							if (hd_on && !hd_layer[prim + k])   // (and the HD surface's block, the tile there being as wrong)
+								for (int j = 0; j < hd_s; j++)
+									std::fill_n(&below_hd[(size_t(y) * hd_s + size_t(j)) * W * hd_s + size_t(x) * hd_s], hd_s, row_px[x]);
+						}
 				}
 			}
 			const std::vector<std::pair<uint32_t, bool>> &tiles = found->second;
@@ -1761,6 +1836,96 @@ std::string TileGen::backdrop_list(const m3::Model3 &board) const
 		}
 	}
 	return s;
+}
+
+// ---- HD 2D. See tilehd.h and docs/fv2-hd-2d.md. ----
+
+void TileGen::hd_set(int scale, TilePack *pack, TileDump *dump)
+{
+	hd_s = std::clamp(scale, 1, 8);
+	hd_pack = pack && !pack->empty() ? pack : nullptr;
+	hd_dump = dump && dump->on() ? dump : nullptr;
+	hd_on = hd_s > 1 || hd_pack != nullptr;
+	hd_probe = hd_on || hd_dump != nullptr;
+	const size_t n = hd_on ? size_t(W) * hd_s * size_t(H) * hd_s : 0;
+	below_hd.assign(n, 0);
+	above_hd.assign(n, 0);
+	if (!hd_on) { below_hd.shrink_to_fit(); above_hd.shrink_to_fit(); }
+	for (auto &p : hd_layer) p = nullptr;
+}
+
+void TileGen::hd_begin(const m3::Model3 &board)
+{
+	if (!hd_probe) return;
+	const uint32_t *vram = vram_words(board);
+	const uint32_t *regs = board.tile_regs;
+	if (hd_dump) hd_dump->frame(vram, vram + 0x40000, regs, board.frame);
+	for (auto &p : hd_layer) p = nullptr;
+	if (!hd_pack || !hd_pack->n_layers()) return;
+	// A whole layer is keyed on the hash of its name table -- not on what is on screen, because a layer that
+	// scrolls shows a different window of the same layout every frame. Said once per image: a pack indexed by
+	// content never says of itself that it found a match, and that is the first thing to look at when nothing
+	// happens.
+	for (int layer = 0; layer < 4; layer++) {
+		if (!(regs[0x60 / 4 + layer] & 0x80000000u)) continue;
+		const uint64_t h = layer_hash(vram, layer);
+		hd_layer[layer] = hd_pack->layer(layer, h);
+		if (hd_layer[layer] && hd_said.emplace(std::make_pair(layer, h), true).second)
+			fprintf(stderr, "tile pack: layer %d drawn from L%d_%016llx.png\n", layer, layer, (unsigned long long)h);
+	}
+}
+
+void TileGen::aligned_hd(std::vector<uint32_t> &b, std::vector<uint32_t> &a) const
+{
+	if (!hd_on) { b.clear(); a.clear(); return; }
+	const size_t S2 = size_t(2) * hd_s, w = size_t(W) * hd_s, h = size_t(H) * hd_s;   // (aligned()'s 2-pixel shift, at this scale)
+	auto shift = [&](std::vector<uint32_t> &o, const std::vector<uint32_t> &from) {
+		o.resize(w * h);
+		for (size_t y = 0; y + S2 < h; y++) {
+			uint32_t *row = &o[y * w];
+			memcpy(row, &from[(y + S2) * w + S2], (w - S2) * 4);
+			std::fill_n(row + w - S2, S2, row[w - S2 - 1]);
+		}
+		for (size_t y = h - S2; y < h; y++) memcpy(&o[y * w], &o[(h - S2 - 1) * w], w * 4);
+	};
+	shift(b, below_hd);
+	shift(a, above_hd);
+}
+
+void compose_hd(int scale, const std::vector<uint32_t> &b, const std::vector<uint32_t> &a,
+	const uint32_t *pic3d, uint32_t *out)
+{
+	const int S = std::max(1, scale), w = W * S;
+	auto over = [](uint32_t d, uint32_t s) {
+		const uint32_t k = s >> 24;
+		if (k == 255) return s;
+		uint32_t o = 0xFF000000u;
+		for (int sh = 0; k && sh < 24; sh += 8) o |= ((((s >> sh) & 255) * k + ((d >> sh) & 255) * (255 - k)) / 255) << sh;
+		return k ? o : d;
+	};
+	for (int y = 0; y < H * S; y++)
+		for (int x = 0; x < w; x++) {
+			const size_t i = size_t(y) * w + size_t(x);
+			uint32_t c = over(0xFF000000u, b[i]);
+			if (pic3d) {
+				const uint32_t d = pic3d[size_t(y / S) * W + size_t(x / S)];
+				if (d >> 24) c = d | 0xFF000000u;
+			}
+			out[i] = over(c, a[i]);
+		}
+}
+
+void overlay_hd(int scale, const std::vector<uint32_t> &before, const std::vector<uint32_t> &after,
+	std::vector<uint32_t> &above_hd)
+{
+	const size_t S = size_t(std::max(1, scale)), w = size_t(W) * S;
+	if (before.size() != size_t(W) * H || after.size() != before.size() || above_hd.size() != before.size() * S * S) return;
+	for (size_t y = 0; y < size_t(H); y++)
+		for (size_t x = 0; x < size_t(W); x++) {
+			const uint32_t c = after[y * W + x];
+			if (c == before[y * W + x]) continue;
+			for (size_t j = 0; j < S; j++) std::fill_n(&above_hd[(y * S + j) * w + x * S], S, c);
+		}
 }
 
 void TileGen::aligned(std::vector<uint32_t> &b, std::vector<uint32_t> &a) const

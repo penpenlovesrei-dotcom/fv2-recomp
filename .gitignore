@@ -12,6 +12,10 @@ build/
 /tools/site/strip/node_modules/
 /tools/site/strip/package-lock.json
 __pycache__/
+# the texture dumps and packs (docs/fv2-hd-3d.md, docs/fv2-hd-2d.md): the game's own pictures, never in the repo
+/Textures3D/
+/Textures3D-dump/
+/assets-hd/
 .wrangler/
 functions/
 .refhit-url

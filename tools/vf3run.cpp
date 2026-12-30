@@ -5,7 +5,7 @@
 // quits), playing an input script, and writes the CPU state and a RAM hash after every frame in the reference
 // build's format, for tools/statecmp.py.
 //   vf3run <vf3.zip> [--frames N] [--script FILE] [--state FILE] [--ram-at FRAME] [--watch ADDR] [--rec] [--quiet]
-// --sets ZIP lists the programs the zip holds. --wav FILE runs the sound board and writes what it plays. --shots DIR writes the script's screenshots there as PNG. --hd-dump DIR writes every distinct texture a polygon samples there as a PNG, named by the hash of its content, with a textures.csv beside it (src/video/tex3d_hd.h): this is how a texture pack's images are named, so a dump is what one is made from. --rec runs the recompiled code (src/rec) with the interpreter for the rest. --ram-at writes RAM after that frame to ram_<frame>.bin in the current folder (backup RAM to backup_<frame>.bin) (the tile generator's RAM and registers to tiles_<frame>.bin); --watch ADDR (hex) reports
+// --sets ZIP lists the programs the zip holds. --wav FILE runs the sound board and writes what it plays. --shots DIR writes the script's screenshots there as PNG. --hd-dump DIR writes every distinct texture a polygon samples there as a PNG, named by the hash of its content, with a textures.csv beside it (src/video/tex3d_hd.h): this is how a texture pack's images are named, so a dump is what one is made from. --hd-pack DIR draws those images in the textures' place. --tile-dump DIR, --tile-pack DIR, --tile-scale N: the same for the 2D's tiles and layers (docs/fv2-hd-2d.md), the shots then at N times the size. The last four are Fighting Vipers 2's, and left alone on another game. --rec runs the recompiled code (src/rec) with the interpreter for the rest. --ram-at writes RAM after that frame to ram_<frame>.bin in the current folder (backup RAM to backup_<frame>.bin) (the tile generator's RAM and registers to tiles_<frame>.bin); --watch ADDR (hex) reports
 // the CPU's stores to that word (--trace-pc ADDR: r3-r8 and LR each time that instruction runs; both on the interpreter). VF3_VOLUMES=music,effects (percent) sets the sound board's two volumes for --wav. VF3_POKE=addr=value
 // (hex address into --ram-at's dump, a byte; "b" first: the backup RAM's) writes RAM before every frame
 // (VF3_POKE_FRAMES=from-to: only those). VF3_FREE_PLAY=1: the coin setting FREE PLAY before the boot, as the PC way. VF3_FULL_ROSTER=1: Fighting Vipers 2's hidden fighters held open every frame, as the host holds them (Game > Hidden fighters), which is what puts Del Sol, Kuhn and B.M. on the select row of a scripted run.
@@ -44,7 +44,8 @@
 
 int main(int argc, char **argv)
 {
-	std::string rom, script_path, state_path, shots, wav_path, coverage_path, hd_dump;
+	std::string rom, script_path, state_path, shots, wav_path, coverage_path, hd_dump, hd_pack, tile_pack_dir, tile_dump_dir;
+	int tile_scale = 1;
 	long frames = -1, ram_at = -1;
 	uint32_t watch = 0xFFFFFFFF, trace_pc = 0xFFFFFFFF;
 	bool quiet = false, rec = false, custom_fighter = false;
@@ -56,6 +57,10 @@ int main(int argc, char **argv)
 		else if (a == "--state" && i + 1 < argc) state_path = argv[++i];
 		else if (a == "--shots" && i + 1 < argc) shots = argv[++i];
 		else if (a == "--hd-dump" && i + 1 < argc) hd_dump = argv[++i];
+		else if (a == "--hd-pack" && i + 1 < argc) hd_pack = argv[++i];
+		else if (a == "--tile-scale" && i + 1 < argc) tile_scale = std::clamp(atoi(argv[++i]), 1, 8);
+		else if (a == "--tile-pack" && i + 1 < argc) tile_pack_dir = argv[++i];
+		else if (a == "--tile-dump" && i + 1 < argc) tile_dump_dir = argv[++i];
 		else if (a == "--wav" && i + 1 < argc) wav_path = argv[++i];
 		else if (a == "--coverage" && i + 1 < argc) coverage_path = argv[++i];
 		else if (a == "--quiet") quiet = true;
@@ -181,6 +186,25 @@ int main(int argc, char **argv)
 	// entry 16 of its colour table really is all of them and only them (docs/fv2-ombres.md)
 	raster.drop_game_shadows = getenv("VF3_NO_GAME_SHADOWS") != nullptr;
 	raster.resize(video::W, video::H);
+	static video::TilePack tile_pack;
+	static video::TileDump tile_dump;
+	if (!board.is_fv2()) {
+		if (!hd_pack.empty() || tile_scale > 1 || !tile_pack_dir.empty() || !tile_dump_dir.empty())
+			fprintf(stderr, "the texture options are Fighting Vipers 2's: nothing of them on this game\n");
+	} else {
+		std::string said;
+		if (!hd_pack.empty()) {   // (before the dump: a load starts the counts again)
+			video::hd3d().load(hd_pack, said);
+			if (!quiet) printf("%s\n", said.c_str());
+		}
+		if (!tile_dump_dir.empty() && !tile_dump.open(tile_dump_dir, said))
+			fprintf(stderr, "vf3run: can't write the tile dump in %s (%s)\n", tile_dump_dir.c_str(), said.c_str());
+		if (!tile_pack_dir.empty()) {
+			tile_pack.load(tile_pack_dir, tile_scale, said);
+			if (!quiet) printf("%s\n", said.c_str());
+		}
+		tiles.hd_set(tile_scale, &tile_pack, &tile_dump);
+	}
 	// --hd-dump: every distinct texture a polygon samples, written as the pack names them. Entirely passive --
 	// Raster::resolve_hd is only reached at all because the dump is on (Tex3dHd::active) -- and it needs the 3D
 	// to be rasterised, so it writes nothing without --shots.
@@ -197,9 +221,10 @@ int main(int argc, char **argv)
 	static const long tile_every = getenv("VF3_TILE_EVERY") ? std::max(1L, atol(getenv("VF3_TILE_EVERY"))) : 1;
 	static uint32_t lag_regs[video::H][64];
 	static bool lag_line[video::H];
-	if (!shots.empty())
+	if (!shots.empty() || tile_dump.on())
 		board.on_line = [&](unsigned y) {
 			if (board.frame % uint64_t(tile_every)) return;
+			if (y == 0) tiles.hd_begin(board);
 			if (tile_lag) {
 				if (y < unsigned(video::H)) {
 					memcpy(lag_regs[y], board.tile_regs, sizeof lag_regs[y]);
@@ -1094,6 +1119,8 @@ int main(int argc, char **argv)
 				raster.render(scene, board.tex_ram.data());
 				static std::vector<uint32_t> below, above;
 				tiles.aligned(below, above);
+				static std::vector<uint32_t> plain, below_hd, above_hd;
+				if (tiles.hd()) { plain = above; tiles.aligned_hd(below_hd, above_hd); }
 				if (const char *hn = getenv("VF3_HUD_NAMES")) {   // (tests: "P1NAME,P2NAME" under the energy bars, as netplay shows them)
 					const std::string v = hn;
 					const size_t comma = v.find(',');
@@ -1125,11 +1152,22 @@ int main(int argc, char **argv)
 				for (int i = 0; i < video::W * video::H; i++)
 					picture[i] = (below[i] >> 24) ? below[i] : 0xFF000000u;
 				raster.compose(picture.data(), picture.data());
-				for (int i = 0; i < video::W * video::H; i++)
-					if (above[i] >> 24) picture[i] = above[i];
 				char p[64];
 				snprintf(p, sizeof(p), "/shot_%06llu_%s.png", (unsigned long long)board.frame, name.c_str());
-				write_png((shots + p).c_str(), picture.data(), video::W, video::H);
+				if (tiles.hd()) {
+					// the HD layers with the 3D between them: the 3D where it drew anything at all, repeated
+					const int S = tiles.hd_scale();
+					for (int i = 0; i < video::W * video::H; i++)
+						if (!(raster.base[i].a > 0 || raster.t1[i].a > 0 || raster.t2[i].a > 0)) picture[i] = 0;
+					video::overlay_hd(S, plain, above, above_hd);
+					std::vector<uint32_t> big(above_hd.size());
+					video::compose_hd(S, below_hd, above_hd, picture.data(), big.data());
+					write_png((shots + p).c_str(), big.data(), video::W * S, video::H * S);
+				} else {
+					for (int i = 0; i < video::W * video::H; i++)
+						if (above[i] >> 24) picture[i] = above[i];
+					write_png((shots + p).c_str(), picture.data(), video::W, video::H);
+				}
 				if (getenv("VF3_VP")) {
 					const uint32_t *vram = reinterpret_cast<const uint32_t *>(board.tile_ram.data());
 					for (int L = 0; L < 4; L++) {
@@ -1255,6 +1293,12 @@ int main(int argc, char **argv)
 		if (!quiet)
 			printf("coverage: %zu entry points of %zu words, to %s\n", n, board.cpu.cover_seeds.size(), coverage_path.c_str());
 	}
+	if (tile_dump.on()) {
+		const size_t nt = tile_dump.tiles(), nl = tile_dump.layouts();
+		tile_dump.close();   // (tiles.csv and layers/index.csv, which are written at the end)
+		if (!quiet) printf("tile dump: %zu distinct tiles and %zu layer layouts in %s\n", nt, nl, tile_dump_dir.c_str());
+	}
+	if (tiles.hd() && !quiet) printf("HD 2D: %ld texels drawn from the pack\n", tiles.hd_drawn);
 	double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 	if (!quiet) {
 		printf("%llu frames in %.1f s (%.0f frames a second)\n", (unsigned long long)board.frame, secs, board.frame / secs);
