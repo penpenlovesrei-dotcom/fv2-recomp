@@ -138,6 +138,7 @@
 #include "../video/fv2_kuhn_name.h"
 #include "../video/fv2_bm_name.h"
 #include "../video/fv2_hud_name.h"
+#include "../video/fv2_special_title.h"
 #include "flags.h"
 #include "../machine/fv2_portraits.h"
 #include "../machine/model3.h"
@@ -191,6 +192,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #include <filesystem>
 #include <map>
 #include <atomic>
+#include <ctime>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -1711,6 +1713,9 @@ struct Game
 	video::DuralPicture dural_pic;   // (decoded from the ROM when first needed)
 	video::DuralWide dural_wide;     // (her cell whole, for widescreen's right side)
 	video::BMName bm_art;            // B.M.'s name on the select, which Sega left blank (fv2_bm_name.h)
+	video::SpecialTitle special_art; // the title screen of 1998.06.05 (fv2_special_title.h)
+	video::SpecialCode special_code; // and the code that calls it up
+	std::atomic<bool> special_title{ false };   // it is to be shown (special_tick sets it, publish() reads it)
 	video::Fv2HudNames hud_art;      // and the three names on the energy bar the game has none for (fv2_hud_name.h)
 	void start_frame()
 	{
@@ -2034,6 +2039,30 @@ struct Game
 			if (board.fv2_cursor(p) == KUHN_CURSOR) return p;
 		return 0;
 	}
+	// The title screen of 1998.06.05: by itself on its day, or by the code entered on the title screen
+	// (fv2_special_title.h). Nothing of it is kept: closing the program forgets the code, and there is no line in
+	// the menu. The day is asked for each time the title comes up, so a machine left on overnight changes with it.
+	bool special_on_title = false, special_day = false, special_by_code = false;
+	void special_tick(const m3::Controls &c)
+	{
+		if (!m3::is_fv2(board.profile)) return;
+		const bool on_title = board.fv2_on_title();
+		const bool opened = on_title && !special_on_title;
+		special_on_title = on_title;
+		if (!on_title) { special_code.reset(); return; }
+		if (opened) special_day = video::fv2_special_day(std::time(nullptr));
+		const bool entered = special_code.feed(c);
+		if (entered) {
+			special_by_code = !special_by_code;   // (entered again, it is taken back)
+			fprintf(stderr, "the 1998.06.05 title screen: the code entered, %s\n", special_by_code ? "on" : "off");
+		}
+		if (!opened && !entered) return;
+		const bool want = special_day || special_by_code;
+		// (read the first time it is wanted; and shown only once read, so the picture is never written while
+		// publish() may be drawing from it)
+		if (want) video::fv2_special_title_load(find_assets(), special_art);
+		special_title = want && special_art.have;
+	}
 	void kuhn_tick(bool up_now, bool down_now)
 	{
 		if (!m3::is_fv2(board.profile)) return;
@@ -2111,6 +2140,9 @@ struct Game
 		// wheel's place is passed in because no byte of the game holds it.
 		video::fv2_hud_name(board, above, kuhn_cycle, hud_art);
 		// (no face for the custom fighter nor the added one on the select screen: their cells, left of the first, stay bare)
+		// And the title screen of 1998.06.05, on its day or by its code (special_tick). Drawn in the picture and
+		// nowhere else, so Sega's own is never gone (fv2_special_title.h).
+		if (special_title.load()) video::fv2_special_title(board, above, special_art);
 		view.newest ^= 1;
 		view.scene[view.newest] = scene[newest];
 		view.have_prev = have_prev;
@@ -6841,6 +6873,8 @@ int main(int argc, char **argv)
 				// Honey's costume wheel, the same presses and the same rule (Game::honey_tick): positions 2 and 3
 				// are her two Sega gated behind thirty straight wins.
 				game.honey_tick(c.up[0] || c.up[1], c.down[0] || c.down[1]);
+				// The title screen of 1998.06.05: its day and its code (Game::special_tick)
+				game.special_tick(c);
 				stage_pick.trigger = cfg.dural_stage;
 				for (int p = 0; p < 2; p++) {   // (Cheats > Dural's stage: the picker's inputs; offline, the byte set if need be)
 					dural_stage::Picker::Said said;
