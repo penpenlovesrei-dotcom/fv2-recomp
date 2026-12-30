@@ -258,7 +258,7 @@ void pages(game_menu &gm, int w, int h)
 		{ D_QUALITY, listed({ D_SCALE, D_AA, D_RENDERER, D_DRIVER, D_BG_FILTER, D_TEXTURES, D_SMOOTH_MOTION, D_VSYNC, D_FRAME_LIMIT }),
 		  listed({ F(N_X, { { "n", "6" } }), F(D_SUM_AA, { { "n", F(N_X, { { "n", "3" } }) } }), R3D_GPU }) },
 		{ D_SCREEN, listed({ D_SCREEN_FILTER, D_CRT_COLOURS, D_BRIGHTNESS, D_GAMMA }), listed({ D_SCANLINES, D_CRT_COLOURS }) },
-		{ D_FREECAM, D_FREECAM_HELP, D_FREECAM_NOT_ONLINE } });
+		{ D_FREECAM, D_FREECAM_HELP, D_FREECAM_NOT_ONLINE }, { D_BENCH, D_BENCH_HELP, on } });
 	page_shots(gm, w, h, "pages_display_more.png", P_DISPLAY, {   // (the other values of its rows)
 		{ D_PICTURE, "", listed({ "21:9", D_FULLSCREEN }) }, { D_PICTURE, "", listed({ "4:3", D_SUM_WINDOW }) },
 		{ D_QUALITY, "", listed({ F(N_X, { { "n", "1" } }), R3D_CPU }) }, { D_SCREEN, "", OFF }, { D_SCREEN, "", listed({ D_CRT, D_CRT_COLOURS }) },

@@ -119,6 +119,8 @@ T(D_DRIVER_HELP, "自动：先用 Vulkan 启动，Vulkan 无法启动或画错�
 T(D_DRIVER_AUTO, "自动（优先 Vulkan）")
 T(D_SHOW_FPS, "显示 FPS")
 T(D_SHOW_FPS_HELP, "在右上角显示帧率。")
+T(D_BENCH, "性能显示")
+T(D_BENCH_HELP, "游戏时在画面右侧显示 FPS，以及游戏的 CPU、GPU 和内存（RAM）使用量。代替“显示 FPS”。")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "关：隐藏对战时画面上的显示：体力条、时间、名字、胜利局数和回合提示。角色和场地仍会正常绘制，游戏进行完全相同。")
 T(D_WIDE_HUD, "宽屏 HUD")

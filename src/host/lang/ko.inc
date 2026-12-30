@@ -119,6 +119,8 @@ T(D_DRIVER_HELP, "자동은 Vulkan으로 시작하고, Vulkan이 시작하지 �
 T(D_DRIVER_AUTO, "자동 (Vulkan 먼저)")
 T(D_SHOW_FPS, "FPS 표시")
 T(D_SHOW_FPS_HELP, "오른쪽 위에 프레임 레이트를 보여줘요.")
+T(D_BENCH, "성능 표시")
+T(D_BENCH_HELP, "플레이 중 화면 오른쪽에 FPS와 게임이 쓰는 CPU, GPU, 메모리(RAM)를 보여줘요. FPS 표시를 대신해요.")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "꺼짐은 대전 중 화면 위의 표시를 숨겨요: 체력 게이지, 타이머, 이름, 승리 라운드, 라운드 안내. 캐릭터와 스테이지는 그대로 그려지고, 게임 진행은 완전히 같아요.")
 T(D_WIDE_HUD, "와이드 HUD")

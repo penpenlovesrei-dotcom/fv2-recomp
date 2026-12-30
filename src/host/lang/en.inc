@@ -126,6 +126,8 @@ T(D_DRIVER_HELP, "Auto starts on Vulkan, and goes to Direct3D 12 by itself if Vu
 T(D_DRIVER_AUTO, "Auto (Vulkan first)")
 T(D_SHOW_FPS, "Show FPS")
 T(D_SHOW_FPS_HELP, "Shows the frame rate in the top right corner.")
+T(D_BENCH, "Benchmark")   // Display > Benchmark: On / Off, a panel over the game (FPS, CPU, GPU, RAM)
+T(D_BENCH_HELP, "While you play, shows the pictures a second and what the game uses of the processor (CPU), the graphics chip (GPU) and the memory (RAM), at the right of the picture. Takes the place of Show FPS.")
 T(D_HUD, "HUD")                              // Display > HUD: the game's 2D over a fight (energy bars, timer, names) drawn or not
 T(D_HUD_HELP, "Off hides the game's display over a fight: the energy bars, the timer, the names, the rounds won and the round calls. The fighters and the stage are still drawn, and the game plays exactly the same.")
 T(D_WIDE_HUD, "Widescreen HUD")                    // Display > Picture > Widescreen HUD: in a fight, the HUD's bands spread to the edges of a wide picture

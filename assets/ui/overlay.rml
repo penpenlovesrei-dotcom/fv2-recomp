@@ -17,6 +17,24 @@
 			color: #ffd23f;
 			font-effect: outline(2dp #0b1430);
 		}
+		/* Display > Benchmark: under the energy bars and the names, at the right edge; a mono font in a fixed width
+		   (nothing moves as the figures change) */
+		#bench {
+			position: absolute;
+			right: 18dp;
+			top: 200dp;
+			width: 132dp;
+			padding: 6dp 10dp;
+			border-radius: 6dp;
+			background-color: #0b1430d0;
+			font-family: "JetBrains Mono";
+			font-size: 15dp;
+			color: #dfe7fb;
+			visibility: hidden;
+		}
+		#bench .r { position: relative; height: 21dp; line-height: 21dp; }
+		#bench .l { position: absolute; left: 0; top: 0; color: #8fa0d0; }
+		#bench .v { position: absolute; right: 0; top: 0; }
 		/* online play's connection: small, at the bottom in the middle, where a fight between two players has nothing
 		   (the game's own energy bars, names and time at the top) */
 		#net {
@@ -186,5 +204,5 @@
 		#vs .sub { margin-top: 10dp; font-size: 26dp; font-weight: 500; color: #d8ddf5; }
 	</style>
 </head>
-<body><div id="vs"></div><div id="banner"></div><div id="notice"></div><div id="fps"></div><div id="net"></div><div id="toast"></div></body>
+<body><div id="vs"></div><div id="banner"></div><div id="notice"></div><div id="fps"></div><div id="bench"></div><div id="net"></div><div id="toast"></div></body>
 </rml>

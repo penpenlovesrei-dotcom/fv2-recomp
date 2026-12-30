@@ -119,6 +119,8 @@ T(D_DRIVER_HELP, "Auto startet mit Vulkan und wechselt selbst zu Direct3D 12, we
 T(D_DRIVER_AUTO, "Auto (Vulkan zuerst)")
 T(D_SHOW_FPS, "FPS anzeigen")
 T(D_SHOW_FPS_HELP, "Zeigt die Bildrate oben rechts.")
+T(D_BENCH, "Benchmark")
+T(D_BENCH_HELP, "Zeigt beim Spielen rechts im Bild die Bilder pro Sekunde und wie stark das Spiel Prozessor (CPU), Grafikchip (GPU) und Speicher (RAM) nutzt. Ersetzt FPS anzeigen.")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "Aus blendet die Anzeigen des Spiels über dem Kampf aus: Energiebalken, Zeit, Namen, gewonnene Runden und Rundenansagen. Die Kämpfer und die Stage werden weiter gezeichnet, und das Spiel läuft genau gleich.")
 T(D_WIDE_HUD, "Breitbild-HUD")

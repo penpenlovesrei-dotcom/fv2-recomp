@@ -121,6 +121,8 @@ T(D_DRIVER_HELP, "Auto démarre sur Vulkan et passe tout seul à Direct3D 12 si 
 T(D_DRIVER_AUTO, "Auto (Vulkan d'abord)")
 T(D_SHOW_FPS, "Afficher les FPS")
 T(D_SHOW_FPS_HELP, "Affiche les FPS en haut à droite.")
+T(D_BENCH, "Benchmark")
+T(D_BENCH_HELP, "Affiche pendant le jeu, à droite de l'image, les images par seconde et ce que le jeu utilise du processeur (CPU), de la carte graphique (GPU) et de la mémoire (RAM). Remplace Afficher les FPS.")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "Non masque l'affichage du jeu par-dessus le combat\xC2\xA0: les barres d'énergie, le chrono, les noms, les rounds gagnés et les annonces de round. Les combattants et le décor restent affichés, et le jeu se déroule exactement pareil.")
 T(D_WIDE_HUD, "HUD 16/9")

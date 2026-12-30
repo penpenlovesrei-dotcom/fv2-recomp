@@ -119,6 +119,8 @@ T(D_DRIVER_HELP, "Auto inicia no Vulkan e passa sozinho para o Direct3D 12 se o 
 T(D_DRIVER_AUTO, "Auto (Vulkan primeiro)")
 T(D_SHOW_FPS, "Mostrar FPS")
 T(D_SHOW_FPS_HELP, "Mostra o FPS no canto superior direito.")
+T(D_BENCH, "Benchmark")
+T(D_BENCH_HELP, "Mostra durante o jogo, à direita da imagem, o FPS e quanto o jogo usa do processador (CPU), da placa de vídeo (GPU) e da memória (RAM). Substitui Mostrar FPS.")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "Não esconde o que o jogo mostra sobre a luta: as barras de energia, o tempo, os nomes, os rounds vencidos e os avisos de round. Os lutadores e o cenário continuam sendo desenhados, e o jogo é exatamente o mesmo.")
 T(D_WIDE_HUD, "HUD panorâmico")

@@ -135,6 +135,20 @@ void game_menu::set_fps(const std::string &text)
 	if (Rml::Element *e = m->overlay->GetElementById("fps")) e->SetInnerRML(escape(text));
 }
 
+void game_menu::set_bench(const bench_figures &f)
+{
+	if (!m->overlay) return;
+	auto row = [](const char *label, double v, const char *unit) {
+		char b[32] = "--";
+		if (v >= 0) snprintf(b, sizeof b, "%.0f%s", v, unit);
+		return std::string("<div class=\"r\"><span class=\"l\">") + label + "</span><span class=\"v\">" + b + "</span></div>";
+	};
+	const std::string rml = row("FPS", f.fps, "") + row("CPU", f.cpu, " %") + row("GPU", f.gpu, " %") + row("RAM", f.ram_mb, " MB");
+	if (rml == m_bench) return;
+	m_bench = rml;
+	if (Rml::Element *e = m->overlay->GetElementById("bench")) e->SetInnerRML(rml);
+}
+
 void game_menu::show_net(const std::string &rml, const char *cls)
 {
 	const std::string key = rml + "\n" + cls;
@@ -485,6 +499,7 @@ bool game_menu::init(SDL_Window *win, SDL_Renderer *ren, const std::string &asse
 		if (Rml::Element *e = m->overlay->GetElementById("vs")) e->SetProperty("visibility", "hidden");
 		if (Rml::Element *e = m->overlay->GetElementById("banner")) e->SetProperty("visibility", "hidden");
 		if (Rml::Element *e = m->overlay->GetElementById("net"); e && !mono) e->SetProperty("font-family", "Barlow Condensed");
+		if (Rml::Element *e = m->overlay->GetElementById("bench"); e && !mono) e->SetProperty("font-family", "Barlow Condensed");
 	}
 	m->screen = m->ctx->LoadDocument(assets + "/ui/screen.rml");   // (without it a screen page shows as rows)
 	m->listener.menu = this;
@@ -904,7 +919,7 @@ bool game_menu::handle_event(const SDL_Event &e)
 	}
 }
 
-void game_menu::render(bool fps)
+void game_menu::render(bool fps, bool bench)
 {
 	if (!m->ctx) return;   // (no menu: its files weren't found)
 	if (m_toast_wait > 0 && !m_open) { m_toast_until = SDL_GetTicks() + uint64_t(m_toast_wait * 1000); m_toast_wait = 0; }
@@ -913,9 +928,11 @@ void game_menu::render(bool fps)
 		m_vs_until = 0;
 		if (Rml::Element *e = m->overlay ? m->overlay->GetElementById("vs") : nullptr) e->SetProperty("visibility", "hidden");
 	}
-	if (!m_open && (m_fps.empty() || !fps) && m_net.empty() && !m_toast_until && m_notice == "\n\n" && !m_vs_until && m_banner == "\n\n") return;   // (nothing over the game)
+	if (!m_open && (m_fps.empty() || !fps) && (m_bench.empty() || !bench) && m_net.empty() && !m_toast_until && m_notice == "\n\n" && !m_vs_until && m_banner == "\n\n") return;   // (nothing over the game)
 	if (Rml::Element *e = m->overlay ? m->overlay->GetElementById("fps") : nullptr)
 		e->SetProperty("visibility", fps && !m_open && !m_fps.empty() ? "visible" : "hidden");
+	if (Rml::Element *e = m->overlay ? m->overlay->GetElementById("bench") : nullptr)
+		e->SetProperty("visibility", bench && !m_open && !m_bench.empty() ? "visible" : "hidden");
 	// the menu is laid out in window pixels, not the game's letterboxed picture
 	int lw = 0, lh = 0;
 	SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;

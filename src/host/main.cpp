@@ -167,6 +167,7 @@
 #include "crt_colours.h"
 #include "controls.h"
 #include "sysinfo.h"
+#include "benchmark.h"
 #include "d3d11_map.h"
 #include "../gpu/r3d_gpu.h"
 #include <SDL3/SDL.h>
@@ -705,6 +706,7 @@ struct settings
 	static constexpr const char *BUILD = VF3_VERSION " " VF3_DATE " " VF3_COMMIT;   // (what gpu3d_failed was learnt by)
 	std::string gpu3d_failed;   // SDL_GPU's drivers whose 3D failed here ("direct3d12 vulkan"): the next start tries the next
 	bool fullscreen = false, arcade = false, show_fps = false, smooth = true;
+	bool bench = false; // Display > Benchmark: the panel of figures over the game (FPS, CPU, GPU, RAM: benchmark.h)
 	bool hud = true;    // Display > HUD: the 2D over a fight (energy bars, timer, names...) drawn; off: the 3D and the backdrop only
 	bool wide_hud = true;   // Display > Picture > Widescreen HUD: in a fight, the HUD's bands spread to the edges of a picture wider than 4:3
 	bool vsync = true;  // Display > V-Sync: each picture presented at a refresh (off: at once, maybe torn)
@@ -796,6 +798,7 @@ struct settings
 		flag("arcade_mode", arcade);
 		flag("frame_timings", timings);
 		flag("show_fps", show_fps);
+		flag("benchmark", bench);
 		flag("hud", hud);
 		flag("vsync", vsync);
 		if (!kv.count("frame_limit")) frame_limit = 120;   // (settings kept by a version whose limit was 120: no one's changes under them)
@@ -888,6 +891,7 @@ struct settings
 		fprintf(f, "scale = %d\npicture_shape = %d\nfullscreen = %d\nvolume = %d\narcade_mode = %d\nshow_fps = %d\n"
 				"smooth_motion = %d\nrenderer_3d = %d\nbackground_filter = %d\n", scale, aspect, int(fullscreen), volume, int(arcade), int(show_fps),
 				int(smooth), renderer3d, int(smooth_bg));
+		fprintf(f, "benchmark = %d\n", int(bench));
 		if (!roms_folder.empty()) fprintf(f, "roms_folder = %s\n", roms_folder.c_str());
 		if (!game.empty()) fprintf(f, "game = %s\n", game.c_str());
 		if (dural) fprintf(f, "cheat_dural = %d\n", dural);
@@ -4637,6 +4641,7 @@ int main(int argc, char **argv)
 		else paused = true;
 	};
 	auto on_off = [](bool b) { return std::string(b ? tr::ON : tr::OFF); };
+	benchmark::sampler bench;   // (Display > Benchmark's figures: measured only while it's on)
 	auto wrap = [](int v, int n) { return (v % n + n) % n; };
 	auto back_item = [&] { return menu_item{ tr::BACK, tr::BACK_HELP, {}, {}, [&] { menu.pop(); } }; };
 	// Game > Language: the setting, and the menus made again in the language at once (the page it's on kept)
@@ -4888,6 +4893,10 @@ int main(int argc, char **argv)
 				if (own_match()) { menu.toast(tr::FREECAM_NOT_ONLINE); return; }   // (said, as F4 there)
 				fc_menu = (fc_menu >= 0 ? fc_menu == 1 : fc.on) ? 0 : 1;
 			} });
+		auto bench_flip = [&] { cfg.bench = !cfg.bench; cfg_dirty = true; };
+		p.items.push_back({ tr::D_BENCH, tr::D_BENCH_HELP,
+			[&] { return on_off(cfg.bench); },
+			[bench_flip](int) { bench_flip(); }, bench_flip });
 		// Imai Toonz Portraits. The swap is made in the VROM, and the game asks the hardware to upload those two
 		// sheets from the VROM as it builds the select screen -- so a change is seen the next time it builds it,
 		// not on a picture already standing in texture memory. No frame may be in flight while the bytes move,
@@ -7432,20 +7441,31 @@ int main(int argc, char **argv)
 		compose();
 		// the frame rate: the pictures shown a second, over the game (not the menu or a pause, where no new
 		// pictures are made: hidden there, as VF1's and VF2's)
-		const bool fps_shown = cfg.show_fps && !stopped;
-		if (fps_shown) {
+		// (Display > Benchmark: the same count in its panel, with the CPU, the GPU and the memory, in place of the FPS alone)
+		const bool bench_shown = cfg.bench && !stopped, fps_shown = cfg.show_fps && !cfg.bench && !stopped;
+		bench.run(cfg.bench);
+		static bool fps_counting = false;
+		if (!bench_shown && !fps_shown) fps_counting = false;
+		else {
 			static uint64_t fps_t = 0;
 			static int fps_n = 0;
-			if (draw) fps_n++;
+			if (!fps_counting) { fps_counting = true; fps_t = SDL_GetTicksNS(); fps_n = 0; }   // (counted from here: not the time in the menu)
+			else if (draw) fps_n++;
 			if (SDL_GetTicksNS() - fps_t > 500000000ull) {
-				char b[32];
-				snprintf(b, sizeof b, "%.0f FPS", fps_n * 1e9 / double(SDL_GetTicksNS() - fps_t));
-				menu.set_fps(b);
+				const double fps = fps_n * 1e9 / double(SDL_GetTicksNS() - fps_t);
+				if (bench_shown) {
+					const benchmark::sample s = bench.latest();
+					menu.set_bench({ fps, s.cpu, s.gpu, s.ram ? double(s.ram) / (1024.0 * 1024.0) : -1.0 });
+				} else {
+					char b[32];
+					snprintf(b, sizeof b, "%.0f FPS", fps);
+					menu.set_fps(b);
+				}
 				fps_t = SDL_GetTicksNS();
 				fps_n = 0;
 			}
 		}
-		menu.render(fps_shown);   // (the menu, or what's over the game: the FPS, a match's connection line, toasts, notices)
+		menu.render(fps_shown, bench_shown);   // (the menu, or what's over the game: the FPS or the benchmark's panel, a match's connection line, toasts, notices)
 		for (auto it = window_shots.begin(); it != window_shots.end();)
 			if (*it <= game_frame) { read_window("build/host_window_" + std::to_string(*it - 3) + ".png"); it = window_shots.erase(it); }
 			else ++it;

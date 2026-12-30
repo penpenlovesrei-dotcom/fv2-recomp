@@ -120,6 +120,8 @@ T(D_DRIVER_HELP, "Otomatik Vulkan ile başlar; Vulkan açılmazsa ya da yanlış
 T(D_DRIVER_AUTO, "Otomatik (önce Vulkan)")
 T(D_SHOW_FPS, "FPS göster")
 T(D_SHOW_FPS_HELP, "Kare hızını sağ üst köşede gösterir.")
+T(D_BENCH, "Benchmark")
+T(D_BENCH_HELP, "Oynarken görüntünün sağında FPS'yi ve oyunun işlemciyi (CPU), grafik kartını (GPU) ve belleği (RAM) ne kadar kullandığını gösterir. FPS göster'in yerini alır.")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "Kapalı, oyunun dövüş üzerindeki göstergelerini gizler: enerji çubukları, süre, isimler, kazanılan rauntlar ve raunt anonsları. Dövüşçüler ve sahne yine çizilir, oyun da tamamen aynı oynanır.")
 T(D_WIDE_HUD, "Geniş ekran HUD")

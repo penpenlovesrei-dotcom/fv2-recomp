@@ -119,6 +119,8 @@ T(D_DRIVER_HELP, "Auto startuje na Vulkanie i sam przechodzi na Direct3D 12, je�
 T(D_DRIVER_AUTO, "Auto (najpierw Vulkan)")
 T(D_SHOW_FPS, "Pokaż FPS")
 T(D_SHOW_FPS_HELP, "Pokazuje liczbę klatek w prawym górnym rogu.")
+T(D_BENCH, "Benchmark")
+T(D_BENCH_HELP, "Podczas gry pokazuje po prawej stronie obrazu liczbę FPS oraz użycie procesora (CPU), karty graficznej (GPU) i pamięci (RAM) przez grę. Zastępuje opcję Pokaż FPS.")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "Wył. ukrywa to, co gra pokazuje nad walką: paski energii, czas, imiona, wygrane rundy i zapowiedzi rund. Postacie i arena są rysowane jak zwykle, a gra przebiega dokładnie tak samo.")
 T(D_WIDE_HUD, "Panoramiczny HUD")

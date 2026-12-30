@@ -119,6 +119,8 @@ T(D_DRIVER_HELP, "自動はVulkanで起動し、Vulkanが起動しないか描�
 T(D_DRIVER_AUTO, "自動（Vulkan優先）")
 T(D_SHOW_FPS, "FPS表示")
 T(D_SHOW_FPS_HELP, "右上にフレームレートを表示します。")
+T(D_BENCH, "ベンチマーク")
+T(D_BENCH_HELP, "プレイ中、画面の右にFPSと、ゲームのCPU・GPU・メモリ(RAM)の使用量を表示します。「FPS表示」の代わりになります。")
 T(D_HUD, "HUD")
 T(D_HUD_HELP, "オフは対戦中の画面表示を隠します：体力ゲージ、タイマー、名前、勝ったラウンド、ラウンドコール。キャラクターとステージはそのまま描かれ、ゲームはまったく同じに進みます。")
 T(D_WIDE_HUD, "ワイドHUD")

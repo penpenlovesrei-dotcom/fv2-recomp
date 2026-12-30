@@ -186,6 +186,8 @@ All of it on Fighting Vipers 2 only; Virtua Fighter 3 plays as upstream has it.
   over the arcade's title on the 5th of June, or after Down, Up, Right, Punch, Left on the title screen (again:
   Sega's back). It needs the picture in `assets/fv2/special_version.png`, made from your own disc and not in this
   repository: [docs/fv2-special-version.md](docs/fv2-special-version.md).
+- **Benchmark** (Display > Benchmark, off unless asked for): a panel at the right of the picture, under the energy
+  bars: the pictures a second, and the game's own share of the CPU, the GPU and the memory, in place of Show FPS.
 
 ## Documents
 

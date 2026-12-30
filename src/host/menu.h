@@ -61,6 +61,9 @@ public:
 	void set_title(const std::string &text);    // (PAUSED; a match goes on under the menu: ONLINE MATCH)
 	void select_row(int i) { select(i); }
 	void set_fps(const std::string &text);      // the small FPS at the top right; empty hides it
+	// Display > Benchmark: the panel at the right, over the game (in place of the small FPS); a figure under 0 isn't known ("--")
+	struct bench_figures { double fps = -1, cpu = -1, gpu = -1, ram_mb = -1; };
+	void set_bench(const bench_figures &f);
 	// Over the game, the menu open or not: online play's connection at the bottom (empty hides it; level 0 good,
 	// 1 fair, 2 poor), a notice for a few seconds near the bottom, and one that stays in the middle while it's
 	// true (empty title: gone)
@@ -108,7 +111,7 @@ public:
 	// Takes the event if the menu is open; true when it was used.
 	bool handle_event(const SDL_Event &e);
 	// Draws the menu over what has been rendered so far (in window pixels).
-	void render(bool fps = false);   // the menu if open; the FPS (fps: shown, and the menu closed)
+	void render(bool fps = false, bool bench = false);   // the menu if open; the FPS, the benchmark's panel (true: shown, and the menu closed)
 	// The renderer lost its textures (a device reset): RmlUi's let go, made again as they're drawn.
 	void textures_lost();
 
@@ -117,6 +120,7 @@ private:
 	std::unique_ptr<impl> m;
 	bool m_open = false;
 	std::string m_banner = "\n\n";
+	std::string m_bench;                 // (the benchmark panel's RML)
 	std::string m_fps, m_net = "-", m_notice = "\n\n";   // (m_net: the connection's RML and class; m_notice: its title and lines, "\n\n" none)
 	void show_net(const std::string &rml, const char *cls);
 	uint64_t m_toast_until = 0;   // (SDL_GetTicks)
